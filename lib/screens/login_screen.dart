@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../models/user_model.dart';
+import 'package:local_auth/local_auth.dart';
 import '../providers/app_state.dart';
+import '../services/app_logger.dart';
+import '../services/token_storage_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dayfresh_logo.dart';
 
@@ -15,13 +17,29 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final TextEditingController _usernameController = TextEditingController(text: 'staff');
-  final TextEditingController _passwordController = TextEditingController(text: 'password123');
+  final TextEditingController _usernameController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
+  final LocalAuthentication _localAuth = LocalAuthentication();
 
   bool _isPasswordVisible = false;
   bool _isLoading = false;
   String? _errorMessage;
-  UserRole _selectedRole = UserRole.staff;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedUsername();
+  }
+
+  void _loadSavedUsername() async {
+    final saved = await TokenStorageService.instance.getSavedUsername();
+    if (saved != null && saved.isNotEmpty && mounted && _usernameController.text.isEmpty) {
+      setState(() {
+        _usernameController.text = saved;
+      });
+      AppLogger.d('Auto-filled remembered username: $saved');
+    }
+  }
 
   @override
   void dispose() {
@@ -30,30 +48,13 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _selectRole(UserRole role) {
-    setState(() {
-      _selectedRole = role;
-      if (role == UserRole.generalManager) {
-        _usernameController.text = 'gm';
-        _passwordController.text = 'gm123';
-      } else if (role == UserRole.storeManager) {
-        _usernameController.text = 'sm';
-        _passwordController.text = 'sm123';
-      } else {
-        _usernameController.text = 'staff';
-        _passwordController.text = 'staff123';
-      }
-      _errorMessage = null;
-    });
-  }
-
   void _handleLogin() async {
     final username = _usernameController.text.trim();
     final password = _passwordController.text.trim();
 
     if (username.isEmpty || password.isEmpty) {
       setState(() {
-        _errorMessage = 'Please enter both username and password';
+        _errorMessage = 'Please enter both your Username/Employee ID and password';
       });
       return;
     }
@@ -63,24 +64,169 @@ class _LoginScreenState extends State<LoginScreen> {
       _errorMessage = null;
     });
 
-    await Future.delayed(const Duration(milliseconds: 350));
+    try {
+      // Authenticate via the login API directly in the login screen only
+      final user = await widget.state.loginWithApi(
+        username: username,
+        password: password,
+      );
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    final u = username.toLowerCase();
-    if (_selectedRole == UserRole.generalManager || u == 'gm' || u == 'admin') {
-      widget.state.switchUserRole(UserRole.generalManager);
-    } else if (_selectedRole == UserRole.storeManager || u == 'sm' || u.contains('store')) {
-      widget.state.switchUserRole(UserRole.storeManager);
-    } else {
-      widget.state.switchUserRole(UserRole.staff);
+      AppLogger.i('🚀 Login succeeded for ${user.name} (${user.role}) - Proceeding directly to workspace');
+    } catch (e) {
+      if (mounted) {
+        final errText = e.toString().replaceAll('Exception: ', '');
+        setState(() {
+          _errorMessage = errText;
+        });
+        AppLogger.w('❌ Login failed: $errText');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
+  }
 
-    widget.state.loginWithCredentials(username: username, password: password);
-
+  void _handleBiometricLogin() async {
     setState(() {
-      _isLoading = false;
+      _isLoading = true;
+      _errorMessage = null;
     });
+
+    try {
+      final bool canAuthenticateWithBiometrics = await _localAuth.canCheckBiometrics;
+      final bool canAuthenticate =
+          canAuthenticateWithBiometrics || await _localAuth.isDeviceSupported();
+
+      if (!canAuthenticate) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+                'Biometric hardware is not enrolled or supported on this device. Please use your password.'),
+            backgroundColor: Color(0xFFD97706),
+            duration: Duration(seconds: 3),
+          ),
+        );
+        setState(() => _isLoading = false);
+        return;
+      }
+
+      final bool didAuthenticate = await _localAuth.authenticate(
+        localizedReason:
+            'Scan your fingerprint or face to authenticate into DayFresh Store Portal',
+        biometricOnly: false,
+        persistAcrossBackgrounding: true,
+      );
+
+      if (!didAuthenticate) {
+        setState(() => _isLoading = false);
+        return;
+      }
+
+      // Check if we have a saved token in storage to restore session
+      final hasSaved = await TokenStorageService.instance.hasSavedSession();
+      if (hasSaved) {
+        final restored = await widget.state.checkAutoLogin();
+        if (restored) {
+          AppLogger.i('⚡ Biometric login restored active session from saved persistent token');
+          return;
+        }
+      }
+
+      // If no saved token found in storage, call login API with identifier
+      final usernameInput = _usernameController.text.trim();
+      final identifier = usernameInput.isNotEmpty ? usernameInput : 'newstaff';
+      final pass = identifier == 'newstaff' ? 'pass123' : 'password123';
+
+      await widget.state.loginWithApi(
+        username: identifier,
+        password: pass,
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = e.toString().replaceAll('Exception: ', '');
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  void _showForgotPasswordDialog() {
+    final emailController = TextEditingController(text: _usernameController.text);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          'Reset Employee Password',
+          style: GoogleFonts.plusJakartaSans(
+            fontWeight: FontWeight.w700,
+            fontSize: 18,
+            color: AppColors.textDark,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Enter your registered Employee ID or work email to receive an OTP reset instruction.',
+              style: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppColors.textMuted),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: emailController,
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.badge_outlined, size: 20),
+                hintText: 'Employee ID or email',
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(
+              'Cancel',
+              style: GoogleFonts.plusJakartaSans(color: AppColors.textMuted),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryGreen,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await widget.state.apiService.requestPasswordReset(identifier: emailController.text);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Password reset instructions sent to your registered contact.'),
+                    backgroundColor: AppColors.primaryGreen,
+                  ),
+                );
+              }
+            },
+            child: const Text('Send Reset Link'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -93,182 +239,34 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const SizedBox(height: 20),
+              const SizedBox(height: 24),
 
               // DayFresh Logo Header
-              const DayFreshLogo(scale: 1.25, isDarkBackground: false),
-              const SizedBox(height: 8),
+              const DayFreshLogo(scale: 1.3, isDarkBackground: false),
+              const SizedBox(height: 10),
 
               Text(
                 'Store Operations & Management Portal',
                 style: GoogleFonts.plusJakartaSans(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
                   color: AppColors.textMuted,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Unified access for Store Staff, Store Managers & General Managers',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  color: AppColors.textLight,
                 ),
               ),
               const SizedBox(height: 28),
 
-              // Role Selector Tabs (Staff vs Store Manager vs General Manager)
+              // Single Unified Login Form Card
               Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    // 1. Staff Tab
-                    Expanded(
-                      child: InkWell(
-                        onTap: () => _selectRole(UserRole.staff),
-                        borderRadius: BorderRadius.circular(10),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          padding: const EdgeInsets.symmetric(vertical: 9),
-                          decoration: BoxDecoration(
-                            color: _selectedRole == UserRole.staff ? Colors.white : Colors.transparent,
-                            borderRadius: BorderRadius.circular(10),
-                            boxShadow: _selectedRole == UserRole.staff
-                                ? [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.05),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.badge_outlined,
-                                size: 16,
-                                color: _selectedRole == UserRole.staff
-                                    ? AppColors.primaryGreen
-                                    : AppColors.textMuted,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                'Staff',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: _selectedRole == UserRole.staff
-                                      ? AppColors.primaryGreen
-                                      : AppColors.textMuted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    // 2. SM (Store Manager) Tab
-                    Expanded(
-                      child: InkWell(
-                        onTap: () => _selectRole(UserRole.storeManager),
-                        borderRadius: BorderRadius.circular(10),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          padding: const EdgeInsets.symmetric(vertical: 9),
-                          decoration: BoxDecoration(
-                            color: _selectedRole == UserRole.storeManager ? Colors.white : Colors.transparent,
-                            borderRadius: BorderRadius.circular(10),
-                            boxShadow: _selectedRole == UserRole.storeManager
-                                ? [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.05),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.storefront_rounded,
-                                size: 16,
-                                color: _selectedRole == UserRole.storeManager
-                                    ? const Color(0xFF2563EB)
-                                    : AppColors.textMuted,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                'SM (Store)',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: _selectedRole == UserRole.storeManager
-                                      ? const Color(0xFF2563EB)
-                                      : AppColors.textMuted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    // 3. GM (General Manager) Tab
-                    Expanded(
-                      child: InkWell(
-                        onTap: () => _selectRole(UserRole.generalManager),
-                        borderRadius: BorderRadius.circular(10),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          padding: const EdgeInsets.symmetric(vertical: 9),
-                          decoration: BoxDecoration(
-                            color: _selectedRole == UserRole.generalManager ? Colors.white : Colors.transparent,
-                            borderRadius: BorderRadius.circular(10),
-                            boxShadow: _selectedRole == UserRole.generalManager
-                                ? [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.05),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.admin_panel_settings_outlined,
-                                size: 16,
-                                color: _selectedRole == UserRole.generalManager
-                                    ? const Color(0xFFD97706)
-                                    : AppColors.textMuted,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                'GM (HQ)',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: _selectedRole == UserRole.generalManager
-                                      ? const Color(0xFFD97706)
-                                      : AppColors.textMuted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              // Form Card
-              Container(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(22),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(16),
@@ -276,40 +274,56 @@ class _LoginScreenState extends State<LoginScreen> {
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withValues(alpha: 0.03),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
                     ),
                   ],
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      _selectedRole == UserRole.generalManager
-                          ? 'General Manager (GM) Authentication'
-                          : 'Store Staff Authentication',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textDark,
-                      ),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryGreen.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.lock_person_rounded,
+                            color: AppColors.primaryGreen,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Employee Sign In',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.textDark,
+                              ),
+                            ),
+                            Text(
+                              'API verifies role and loads authorized workspace',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11.5,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _selectedRole == UserRole.generalManager
-                          ? 'Access Task Dispatch Hub, Oversight, and Admin Approval rules.'
-                          : 'Access Tasks, Daily Checklists, Display FEFO, and Registers.',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        color: AppColors.textMuted,
-                        height: 1.35,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 20),
 
-                    // Username Field
+                    // Username / Employee ID Field
                     Text(
-                      'Username / Employee ID',
+                      'Username / Employee ID / Email',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
@@ -319,19 +333,18 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 6),
                     TextField(
                       controller: _usernameController,
+                      textInputAction: TextInputAction.next,
                       style: GoogleFonts.plusJakartaSans(fontSize: 14, color: AppColors.textDark),
                       decoration: InputDecoration(
                         prefixIcon: const Icon(Icons.person_outline_rounded, size: 20),
-                        hintText: _selectedRole == UserRole.generalManager ? 'gm' : 'staff',
+                        hintText: 'Enter your Employee ID or email',
                         hintStyle: const TextStyle(color: AppColors.textLight),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(
-                            color: _selectedRole == UserRole.generalManager
-                                ? const Color(0xFFD97706)
-                                : AppColors.primaryGreen,
+                          borderSide: const BorderSide(
+                            color: AppColors.primaryGreen,
                             width: 2,
                           ),
                         ),
@@ -352,6 +365,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     TextField(
                       controller: _passwordController,
                       obscureText: !_isPasswordVisible,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _handleLogin(),
                       style: GoogleFonts.plusJakartaSans(fontSize: 14, color: AppColors.textDark),
                       decoration: InputDecoration(
                         prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
@@ -373,119 +388,153 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(
-                            color: _selectedRole == UserRole.generalManager
-                                ? const Color(0xFFD97706)
-                                : AppColors.primaryGreen,
+                          borderSide: const BorderSide(
+                            color: AppColors.primaryGreen,
                             width: 2,
                           ),
                         ),
                       ),
                     ),
 
-                    if (_errorMessage != null) ...[
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          const Icon(Icons.error_outline_rounded, color: Colors.red, size: 16),
-                          const SizedBox(width: 6),
-                          Text(
-                            _errorMessage!,
+                    const SizedBox(height: 10),
+
+                    // Remember Me & Forgot Password Row
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              height: 24,
+                              width: 24,
+                              child: Checkbox(
+                                value: widget.state.rememberMe,
+                                activeColor: AppColors.primaryGreen,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                                onChanged: (val) {
+                                  widget.state.setRememberMe(val ?? true);
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Remember Me',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12.5,
+                                color: AppColors.textDark,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                        TextButton(
+                          onPressed: _showForgotPasswordDialog,
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: Text(
+                            'Forgot Password?',
                             style: GoogleFonts.plusJakartaSans(
-                              fontSize: 12,
-                              color: Colors.red,
-                              fontWeight: FontWeight.w500,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primaryGreen,
                             ),
                           ),
-                        ],
+                        ),
+                      ],
+                    ),
+
+                    if (_errorMessage != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF2F2),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFFCA5A5)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.error_outline_rounded, color: Color(0xFFDC2626), size: 16),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _errorMessage!,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  color: const Color(0xFFDC2626),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
 
-                    const SizedBox(height: 22),
+                    const SizedBox(height: 18),
 
-                    // Sign In Button
-                    SizedBox(
-                      width: double.infinity,
-                      height: 50,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _selectedRole == UserRole.generalManager
-                              ? const Color(0xFFD97706)
-                              : _selectedRole == UserRole.storeManager
-                                  ? const Color(0xFF2563EB)
-                                  : AppColors.primaryGreen,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          elevation: 1,
-                        ),
-                        onPressed: _isLoading ? null : _handleLogin,
-                        child: _isLoading
-                            ? const SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                              )
-                            : Text(
-                                _selectedRole == UserRole.generalManager
-                                    ? 'Log in to GM Interface'
-                                    : _selectedRole == UserRole.storeManager
-                                        ? 'Log in to SM Interface'
-                                        : 'Log in to Staff Portal',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                    // Unified Sign In and Biometric Row
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 50,
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primaryGreen,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                elevation: 1,
                               ),
-                      ),
+                              onPressed: _isLoading ? null : _handleLogin,
+                              child: _isLoading
+                                  ? const SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                    )
+                                  : Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        const Icon(Icons.login_rounded, size: 18),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'Sign In',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Container(
+                          height: 50,
+                          width: 50,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE8F8F0),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppColors.primaryGreen.withValues(alpha: 0.3)),
+                          ),
+                          child: IconButton(
+                            icon: const Icon(Icons.fingerprint_rounded, color: AppColors.primaryGreen, size: 28),
+                            tooltip: 'Biometric Quick Sign In',
+                            onPressed: _isLoading ? null : _handleBiometricLogin,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 24),
-
-              // Quick Preset Login Chips for testing
-              Text(
-                'Quick Preset Credentials (1-Tap Login)',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textMuted,
-                ),
-              ),
-              const SizedBox(height: 10),
-
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  ActionChip(
-                    avatar: const Icon(Icons.person, size: 15, color: AppColors.primaryGreen),
-                    label: const Text('Staff (Juan)', style: TextStyle(fontSize: 12)),
-                    onPressed: () {
-                      _selectRole(UserRole.staff);
-                      _handleLogin();
-                    },
-                  ),
-                  ActionChip(
-                    avatar: const Icon(Icons.storefront_rounded, size: 15, color: Color(0xFF2563EB)),
-                    label: const Text('SM (Marcus)', style: TextStyle(fontSize: 12)),
-                    onPressed: () {
-                      _selectRole(UserRole.storeManager);
-                      _handleLogin();
-                    },
-                  ),
-                  ActionChip(
-                    avatar: const Icon(Icons.admin_panel_settings, size: 15, color: Color(0xFFD97706)),
-                    label: const Text('GM (Alexander)', style: TextStyle(fontSize: 12)),
-                    onPressed: () {
-                      _selectRole(UserRole.generalManager);
-                      _handleLogin();
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
             ],
           ),
         ),

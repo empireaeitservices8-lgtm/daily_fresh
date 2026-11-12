@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
-import '../models/checklist_model.dart';
-import '../theme/app_theme.dart';
+import '../../models/checklist_model.dart';
+import '../../services/offline_sync_service.dart';
+import '../../theme/app_theme.dart';
 import 'checklist_success_screen.dart';
 
 class SubmitChecklistScreen extends StatefulWidget {
@@ -22,6 +23,7 @@ class SubmitChecklistScreen extends StatefulWidget {
 class _SubmitChecklistScreenState extends State<SubmitChecklistScreen> {
   late ChecklistItem _item;
   DateTime _operationDate = DateTime(2024, 5, 15);
+  bool _isSubmitting = false;
   final List<String> _photos = [
     'https://images.unsplash.com/photo-1578916171728-46686eac8d58?w=500&auto=format&fit=crop&q=60',
     'https://images.unsplash.com/photo-1542838132-92c53300491e?w=500&auto=format&fit=crop&q=60',
@@ -83,16 +85,48 @@ class _SubmitChecklistScreenState extends State<SubmitChecklistScreen> {
     }
   }
 
-  void _submit() {
+  void _submit() async {
+    if (_isSubmitting) return;
+
+    final unanswered = _item.subItems.where((s) => s.answer == null).toList();
+    if (unanswered.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Please answer all checklist checkpoints (${unanswered.length} remaining)'),
+          backgroundColor: const Color(0xFFEF4444),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    await Future.delayed(const Duration(milliseconds: 350));
+    if (!mounted) return;
+
     setState(() {
       for (final s in _item.subItems) {
         s.answer ??= ChecklistAnswer.yes;
         s.isCompleted = true;
       }
       _item.status = ChecklistStatus.completed;
-      _item.submittedAt = DateTime(2024, 5, 15, 21, 28);
+      _item.submittedAt = DateTime.now();
       _item.photos = List.from(_photos);
+      _isSubmitting = false;
     });
+
+    OfflineSyncService().enqueueSubmission(
+      type: OfflineItemType.dailyChecklist,
+      title: _item.title,
+      submitter: 'Juan Dela Cruz',
+      payload: {
+        'checklistId': _item.id,
+        'completedCount': _item.completedSubItemCount,
+        'operationDate': _operationDate.toIso8601String(),
+      },
+    );
 
     widget.onSubmitted();
 
@@ -186,7 +220,7 @@ class _SubmitChecklistScreenState extends State<SubmitChecklistScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Department: ${_item.section} • Due: ${_item.dueTime}',
+                    'Department: ${_item.section} â€¢ Due: ${_item.dueTime}',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12.5,
                       color: AppColors.textMuted,
@@ -368,19 +402,44 @@ class _SubmitChecklistScreenState extends State<SubmitChecklistScreen> {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  ..._photos.map((url) {
-                    return Container(
-                      width: 80,
-                      height: 80,
-                      margin: const EdgeInsets.only(right: 10),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                        image: DecorationImage(
-                          image: NetworkImage(url),
-                          fit: BoxFit.cover,
+                  ..._photos.asMap().entries.map((entry) {
+                    final idx = entry.key;
+                    final url = entry.value;
+                    return Stack(
+                      children: [
+                        Container(
+                          width: 80,
+                          height: 80,
+                          margin: const EdgeInsets.only(right: 10, top: 4),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            image: DecorationImage(
+                              image: NetworkImage(url),
+                              fit: BoxFit.cover,
+                            ),
+                          ),
                         ),
-                      ),
+                        Positioned(
+                          top: 0,
+                          right: 6,
+                          child: GestureDetector(
+                            onTap: () {
+                              setState(() {
+                                _photos.removeAt(idx);
+                              });
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.all(2),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFEF4444),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.close_rounded, size: 12, color: Colors.white),
+                            ),
+                          ),
+                        ),
+                      ],
                     );
                   }),
                   InkWell(
@@ -389,6 +448,7 @@ class _SubmitChecklistScreenState extends State<SubmitChecklistScreen> {
                     child: Container(
                       width: 80,
                       height: 80,
+                      margin: const EdgeInsets.only(top: 4),
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(10),
@@ -435,14 +495,20 @@ class _SubmitChecklistScreenState extends State<SubmitChecklistScreen> {
                   ),
                   elevation: 2,
                 ),
-                onPressed: _submit,
-                child: Text(
-                  'Submit Daily Report',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+                onPressed: _isSubmitting ? null : _submit,
+                child: _isSubmitting
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                      )
+                    : Text(
+                        'Submit Daily Report',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
               ),
             ),
             const SizedBox(height: 20),

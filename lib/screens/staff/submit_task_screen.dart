@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
-import '../models/task_model.dart';
-import '../providers/app_state.dart';
-import '../theme/app_theme.dart';
-import '../widgets/task_success_dialog.dart';
+import '../../models/task_model.dart';
+import '../../providers/app_state.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/task_success_dialog.dart';
 
 class SubmitTaskScreen extends StatefulWidget {
   final TaskItem task;
@@ -26,6 +26,7 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
   late TextEditingController _actionsTakenController;
   late TextEditingController _notesController;
   String _discrepancyValue = 'Yes';
+  bool _isSubmitting = false;
   late List<String> _photos;
   final List<String> _attachedDocuments = [
     'Audit_Report_May15.xlsx',
@@ -131,27 +132,62 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
     );
   }
 
-  void _submit() {
-    final sku = int.tryParse(_skuCountController.text.trim()) ?? 250;
-    final isDiscrepancy = _discrepancyValue == 'Yes';
+  void _submit() async {
+    if (_isSubmitting) return;
 
-    widget.state.submitTask(
+    final sku = int.tryParse(_skuCountController.text.trim());
+    if (sku == null || sku < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a valid positive SKU count')),
+      );
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    await Future.delayed(const Duration(milliseconds: 300));
+    if (!mounted) return;
+
+    final isDiscrepancy = _discrepancyValue == 'Yes';
+    widget.task.submitterName = widget.state.currentUser.name;
+
+    final String submitDetails = _notesController.text.trim().isNotEmpty
+        ? _notesController.text.trim()
+        : (_actionsTakenController.text.trim().isNotEmpty
+            ? _actionsTakenController.text.trim()
+            : 'Task completed successfully. All items organized and labeled.');
+
+    final List<String> submitFiles = _photos.isNotEmpty
+        ? List<String>.from(_photos)
+        : ['/media/task1_photo1.jpg', '/media/task1_photo2.jpg'];
+
+    await widget.state.submitTask(
       taskId: widget.task.id,
       skuCount: sku,
       discrepancyFound: isDiscrepancy,
       discrepancyDetails: _discrepancyDetailsController.text.trim(),
-      actionsTaken: _actionsTakenController.text.trim(),
-      photos: _photos,
+      actionsTaken: submitDetails,
+      details: submitDetails,
+      photos: submitFiles,
+      files: submitFiles,
     );
 
     widget.task.attachedFiles = List.from(_attachedDocuments);
+
+    if (!mounted) return;
+
+    setState(() {
+      _isSubmitting = false;
+    });
 
     // Show success dialog
     TaskSuccessDialog.show(
       context: context,
       task: widget.task,
       state: widget.state,
-      submissionTime: DateTime(2024, 5, 15, 9, 45),
+      submissionTime: DateTime.now(),
     );
   }
 
@@ -472,27 +508,52 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
             ),
             const SizedBox(height: 8),
 
-            // Image Thumbnails
+            // Image Thumbnails with delete option
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
-                children: _photos.map((url) {
-                  return Container(
-                    width: 76,
-                    height: 76,
-                    margin: const EdgeInsets.only(right: 8),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                      image: DecorationImage(image: NetworkImage(url), fit: BoxFit.cover),
-                    ),
+                children: _photos.asMap().entries.map((entry) {
+                  final index = entry.key;
+                  final url = entry.value;
+                  return Stack(
+                    children: [
+                      Container(
+                        width: 76,
+                        height: 76,
+                        margin: const EdgeInsets.only(right: 10, top: 4),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          image: DecorationImage(image: NetworkImage(url), fit: BoxFit.cover),
+                        ),
+                      ),
+                      Positioned(
+                        top: 0,
+                        right: 6,
+                        child: GestureDetector(
+                          onTap: () {
+                            setState(() {
+                              _photos.removeAt(index);
+                            });
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFEF4444),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.close_rounded, size: 12, color: Colors.white),
+                          ),
+                        ),
+                      ),
+                    ],
                   );
                 }).toList(),
               ),
             ),
             const SizedBox(height: 10),
 
-            // Attached Documents (Excel & Word)
+            // Attached Documents (Excel & Word) with delete option
             ..._attachedDocuments.map((doc) {
               final isExcel = doc.endsWith('.xlsx') || doc.endsWith('.xls');
               return Container(
@@ -523,7 +584,15 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
                         ),
                       ),
                     ),
-                    const Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 16),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFEF4444), size: 18),
+                      tooltip: 'Remove attachment',
+                      onPressed: () {
+                        setState(() {
+                          _attachedDocuments.remove(doc);
+                        });
+                      },
+                    ),
                   ],
                 ),
               );
@@ -540,14 +609,20 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                onPressed: _submit,
-                child: Text(
-                  'Submit Task',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+                onPressed: _isSubmitting ? null : _submit,
+                child: _isSubmitting
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                      )
+                    : Text(
+                        'Submit Task',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
               ),
             ),
             const SizedBox(height: 20),

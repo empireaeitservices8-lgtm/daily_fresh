@@ -2,22 +2,27 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
-import '../models/checklist_model.dart';
-import '../providers/app_state.dart';
-import '../theme/app_theme.dart';
-import '../widgets/dayfresh_logo.dart';
-import '../widgets/notification_button.dart';
+import '../../models/checklist_model.dart';
+import '../../providers/app_state.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/dayfresh_logo.dart';
+import '../../widgets/notification_button.dart';
 import 'arears_report_screen.dart';
 import 'checklist_details_screen.dart';
+import 'create_checklist_screen.dart';
 
 class ChecklistScreen extends StatefulWidget {
   final AppState state;
   final VoidCallback onOpenDrawer;
+  final ChecklistScreenView initialView;
+  final String? initialSectionFilter;
 
   const ChecklistScreen({
     super.key,
     required this.state,
     required this.onOpenDrawer,
+    this.initialView = ChecklistScreenView.overview,
+    this.initialSectionFilter,
   });
 
   @override
@@ -28,7 +33,7 @@ enum ChecklistScreenView { overview, list }
 
 class _ChecklistScreenState extends State<ChecklistScreen>
     with SingleTickerProviderStateMixin {
-  ChecklistScreenView _currentView = ChecklistScreenView.overview;
+  late ChecklistScreenView _currentView;
   late TabController _tabController;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
@@ -41,10 +46,23 @@ class _ChecklistScreenState extends State<ChecklistScreen>
   @override
   void initState() {
     super.initState();
+    _currentView = widget.initialView;
+    _selectedSectionFilter = widget.initialSectionFilter;
     // Tabs order from mockup: All (24), Pending (7), Completed (14), Arears (3)
     _tabController = TabController(length: 4, vsync: this);
     _tabController.addListener(() {
       if (mounted) setState(() {});
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        if (widget.state.staffChecklistData == null) {
+          widget.state.loadStaffChecklist();
+        }
+        if (widget.state.staffDashboardData == null) {
+          widget.state.loadDashboardSummary();
+        }
+      }
     });
 
     _items = [
@@ -105,7 +123,7 @@ class _ChecklistScreenState extends State<ChecklistScreen>
         status: ChecklistStatus.pending,
         description: 'Milk bottles, yogurts, and cheeses temperature and expiry date rotation check.',
         subItems: [
-          ChecklistSubItem(id: 'd-1', title: 'Chiller temp below 4°C verified', isCompleted: true, answer: ChecklistAnswer.yes),
+          ChecklistSubItem(id: 'd-1', title: 'Chiller temp below 4Â°C verified', isCompleted: true, answer: ChecklistAnswer.yes),
           ChecklistSubItem(id: 'd-2', title: 'Milk packs date code checked'),
           ChecklistSubItem(id: 'd-3', title: 'Yogurt rack fronted & faced'),
         ],
@@ -192,20 +210,20 @@ class _ChecklistScreenState extends State<ChecklistScreen>
       // 11. Chiller Temperature Checklist (Completed)
       ChecklistItem(
         id: 'chk-11',
-        title: 'Chiller Temp Log (< 4°C)',
+        title: 'Chiller Temp Log (< 4Â°C)',
         section: 'Dairy',
         dueTime: '07:30 AM',
         status: ChecklistStatus.completed,
-        description: 'Chillers reading 3.2°C, optimal cooling maintained.',
+        description: 'Chillers reading 3.2Â°C, optimal cooling maintained.',
       ),
       // 12. Deep Freezer Temperature Checklist (Completed)
       ChecklistItem(
         id: 'chk-12',
-        title: 'Deep Freezer Temp Log (< -18°C)',
+        title: 'Deep Freezer Temp Log (< -18Â°C)',
         section: 'Frozen',
         dueTime: '07:45 AM',
         status: ChecklistStatus.completed,
-        description: 'Freezer temperature stable at -19.5°C.',
+        description: 'Freezer temperature stable at -19.5Â°C.',
       ),
       // 13. Fresh Bakery Morning Bake (Completed)
       ChecklistItem(
@@ -325,20 +343,52 @@ class _ChecklistScreenState extends State<ChecklistScreen>
     super.dispose();
   }
 
-  int get _totalCount => _items.length;
+  int get _totalCount =>
+      widget.state.staffChecklistData?.dailyChecklistOverview.total ??
+      widget.state.staffDashboardData?.dailyChecklistOverview.total ??
+      _items.length;
   int get _completedCount =>
+      widget.state.staffChecklistData?.dailyChecklistOverview.completed.count ??
+      widget.state.staffDashboardData?.dailyChecklistOverview.completed.count ??
       _items.where((i) => i.status == ChecklistStatus.completed).length;
   int get _pendingCount =>
+      widget.state.staffChecklistData?.dailyChecklistOverview.pending.count ??
+      widget.state.staffDashboardData?.dailyChecklistOverview.pending.count ??
       _items.where((i) => i.status == ChecklistStatus.pending).length;
   int get _arearsCount =>
+      widget.state.staffChecklistData?.dailyChecklistOverview.arrears.count ??
+      widget.state.staffDashboardData?.dailyChecklistOverview.arrears.count ??
       _items.where((i) => i.status == ChecklistStatus.arears).length;
 
-  int get _completedPercent =>
-      _totalCount > 0 ? ((_completedCount / _totalCount) * 100).round() : 0;
-  int get _pendingPercent =>
-      _totalCount > 0 ? ((_pendingCount / _totalCount) * 100).round() : 0;
-  int get _arearsPercent =>
-      _totalCount > 0 ? ((_arearsCount / _totalCount) * 100).round() : 0;
+  int get _completedPercent {
+    if (widget.state.staffChecklistData != null) {
+      return widget.state.staffChecklistData!.dailyChecklistOverview.completed.percentage.round();
+    }
+    if (widget.state.staffDashboardData != null) {
+      return widget.state.staffDashboardData!.dailyChecklistOverview.completed.percentage.round();
+    }
+    return _totalCount > 0 ? ((_completedCount / _totalCount) * 100).round() : 0;
+  }
+
+  int get _pendingPercent {
+    if (widget.state.staffChecklistData != null) {
+      return widget.state.staffChecklistData!.dailyChecklistOverview.pending.percentage.round();
+    }
+    if (widget.state.staffDashboardData != null) {
+      return widget.state.staffDashboardData!.dailyChecklistOverview.pending.percentage.round();
+    }
+    return _totalCount > 0 ? ((_pendingCount / _totalCount) * 100).round() : 0;
+  }
+
+  int get _arearsPercent {
+    if (widget.state.staffChecklistData != null) {
+      return widget.state.staffChecklistData!.dailyChecklistOverview.arrears.percentage.round();
+    }
+    if (widget.state.staffDashboardData != null) {
+      return widget.state.staffDashboardData!.dailyChecklistOverview.arrears.percentage.round();
+    }
+    return _totalCount > 0 ? ((_arearsCount / _totalCount) * 100).round() : 0;
+  }
 
   void _navigateToList(int tabIndex) {
     setState(() {
@@ -398,156 +448,27 @@ class _ChecklistScreenState extends State<ChecklistScreen>
     }
   }
 
-  void _showAddChecklistModal() {
-    final titleController = TextEditingController();
-    String selectedSection = 'General';
-    String dueTime = '04:00 PM';
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Add New Checklist',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textDark,
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 20),
-                        onPressed: () => Navigator.pop(ctx),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: titleController,
-                    decoration: InputDecoration(
-                      labelText: 'Checklist Title',
-                      hintText: 'e.g. Evening Chillers Audit',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          isExpanded: true,
-                          initialValue: selectedSection,
-                          decoration: InputDecoration(
-                            labelText: 'Department',
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                          items: const [
-                            DropdownMenuItem(value: 'General', child: Text('General')),
-                            DropdownMenuItem(value: 'Produce', child: Text('Produce')),
-                            DropdownMenuItem(value: 'Dairy', child: Text('Dairy')),
-                            DropdownMenuItem(value: 'Bakery', child: Text('Bakery')),
-                            DropdownMenuItem(value: 'Inventory', child: Text('Inventory')),
-                            DropdownMenuItem(value: 'Sales', child: Text('Sales')),
-                            DropdownMenuItem(value: 'Visual', child: Text('Visual')),
-                          ],
-                          onChanged: (val) {
-                            if (val != null) setModalState(() => selectedSection = val);
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          decoration: InputDecoration(
-                            labelText: 'Due Time',
-                            hintText: 'e.g. 05:00 PM',
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                          onChanged: (v) => dueTime = v,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryGreen,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      onPressed: () {
-                        if (titleController.text.trim().isNotEmpty) {
-                          setState(() {
-                            _items.insert(
-                              0,
-                              ChecklistItem(
-                                id: 'chk-${DateTime.now().millisecondsSinceEpoch}',
-                                title: titleController.text.trim(),
-                                section: selectedSection,
-                                dueTime: dueTime,
-                                status: ChecklistStatus.pending,
-                                subItems: [
-                                  ChecklistSubItem(id: 'n-1', title: 'Checkpoint 1 inspection'),
-                                  ChecklistSubItem(id: 'n-2', title: 'Sign-off and log records'),
-                                ],
-                              ),
-                            );
-                          });
-                          Navigator.pop(ctx);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('New checklist created successfully'),
-                              backgroundColor: Color(0xFF16A34A),
-                            ),
-                          );
-                        }
-                      },
-                      child: Text(
-                        'Create Checklist',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
+  void _navigateToCreateChecklist() async {
+    final newItem = await Navigator.push<ChecklistItem>(
+      context,
+      MaterialPageRoute(
+        builder: (ctx) => CreateChecklistScreen(
+          state: widget.state,
+          onChecklistCreated: (item) {
+            setState(() {
+              _items.insert(0, item);
+            });
           },
-        );
-      },
+        ),
+      ),
     );
+    if (newItem != null && mounted) {
+      setState(() {
+        if (!_items.any((i) => i.id == newItem.id)) {
+          _items.insert(0, newItem);
+        }
+      });
+    }
   }
 
   void _showFilterModal() {
@@ -635,6 +556,9 @@ class _ChecklistScreenState extends State<ChecklistScreen>
 
   @override
   Widget build(BuildContext context) {
+    final canCreateChecklist =
+        widget.state.isStoreManager || widget.state.isGeneralManager;
+
     return PopScope(
       canPop: _currentView == ChecklistScreenView.overview,
       onPopInvokedWithResult: (didPop, result) {
@@ -646,40 +570,57 @@ class _ChecklistScreenState extends State<ChecklistScreen>
       },
       child: Scaffold(
         backgroundColor: AppColors.scaffoldBackground,
-        appBar: _buildAppBar(),
+        appBar: _buildAppBar(canCreateChecklist),
         body: _currentView == ChecklistScreenView.overview
-            ? _buildOverviewBody()
+            ? _buildOverviewBody(canCreateChecklist)
             : _buildListBody(),
-        floatingActionButton: _currentView == ChecklistScreenView.overview
+        floatingActionButton: canCreateChecklist
             ? FloatingActionButton.extended(
                 backgroundColor: AppColors.primaryGreen,
-                icon: const Icon(Icons.add_rounded, color: Colors.white),
+                icon: const Icon(Icons.add_task_rounded, color: Colors.white),
                 label: Text(
-                  'Add Checklist',
+                  'Create Daily Checklist',
                   style: GoogleFonts.plusJakartaSans(
                     fontWeight: FontWeight.w700,
                     color: Colors.white,
                   ),
                 ),
-                onPressed: _showAddChecklistModal,
+                onPressed: _navigateToCreateChecklist,
               )
             : null,
       ),
     );
   }
 
-  PreferredSizeWidget _buildAppBar() {
+  PreferredSizeWidget _buildAppBar(bool canCreateChecklist) {
     if (_currentView == ChecklistScreenView.overview) {
+      final canPop = Navigator.canPop(context);
       return AppBar(
         backgroundColor: AppColors.primaryGreen,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.menu_rounded, color: Colors.white, size: 26),
-          onPressed: widget.onOpenDrawer,
+          icon: Icon(
+            canPop ? Icons.arrow_back_rounded : Icons.menu_rounded,
+            color: Colors.white,
+            size: 26,
+          ),
+          onPressed: () {
+            if (canPop) {
+              Navigator.pop(context);
+            } else {
+              widget.onOpenDrawer();
+            }
+          },
         ),
         title: const DayFreshLogo(scale: 0.95, isDarkBackground: true),
         centerTitle: true,
         actions: [
+          if (canCreateChecklist)
+            IconButton(
+              icon: const Icon(Icons.add_task_rounded, color: Colors.white, size: 22),
+              tooltip: 'Create Daily Checklist',
+              onPressed: _navigateToCreateChecklist,
+            ),
           NotificationBellButton(
             count: widget.state.unreadNotifications,
             onTap: () => widget.state.clearNotifications(),
@@ -700,9 +641,14 @@ class _ChecklistScreenState extends State<ChecklistScreen>
             size: 24,
           ),
           onPressed: () {
-            setState(() {
-              _currentView = ChecklistScreenView.overview;
-            });
+            if (Navigator.canPop(context) &&
+                widget.initialView == ChecklistScreenView.list) {
+              Navigator.pop(context);
+            } else {
+              setState(() {
+                _currentView = ChecklistScreenView.overview;
+              });
+            }
           },
         ),
         title: Text(
@@ -715,6 +661,12 @@ class _ChecklistScreenState extends State<ChecklistScreen>
         ),
         centerTitle: false,
         actions: [
+          if (canCreateChecklist)
+            IconButton(
+              icon: const Icon(Icons.add_task_rounded, color: Colors.white, size: 22),
+              tooltip: 'Create Daily Checklist',
+              onPressed: _navigateToCreateChecklist,
+            ),
           NotificationBellButton(
             count: widget.state.unreadNotifications,
             onTap: () => widget.state.clearNotifications(),
@@ -728,70 +680,97 @@ class _ChecklistScreenState extends State<ChecklistScreen>
   // ----------------------------------------------------
   // OVERVIEW SCREEN (Screens 1 & 2 in user's image)
   // ----------------------------------------------------
-  Widget _buildOverviewBody() {
+  Widget _buildOverviewBody(bool canCreateChecklist) {
     final formattedDate = DateFormat('MMMM d, y').format(widget.state.selectedDate);
+    final user = widget.state.currentUser;
+    final displayName = user.name.isNotEmpty ? user.name : 'Staff Member';
+    final roleName = user.role.isNotEmpty ? user.role.toUpperCase() : 'STAFF';
+    final branchName = user.storeBranch.isNotEmpty
+        ? user.storeBranch.split(' - ').first
+        : (user.department.isNotEmpty ? user.department : 'DayFresh');
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Manager Greeting & View Arears Report
+    return RefreshIndicator(
+      color: AppColors.primaryGreen,
+      onRefresh: () => widget.state.loadStaffChecklist(forceRefresh: true),
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+          // Staff Greeting & View Arears Report
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor: const Color(0xFFE2E8F0),
-                    child: const Icon(Icons.person, color: AppColors.textMuted, size: 22),
-                  ),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            'Hi, Juan Dela Cruz',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textDark,
-                            ),
-                          ),
-                          const Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: AppColors.textMuted),
-                        ],
-                      ),
-                      Text(
-                        'Store Manager',
+              Expanded(
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 18,
+                      backgroundColor: const Color(0xFFDCFCE7),
+                      child: Text(
+                        displayName.isNotEmpty ? displayName[0].toUpperCase() : 'S',
                         style: GoogleFonts.plusJakartaSans(
-                          fontSize: 11.5,
-                          color: AppColors.textMuted,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primaryGreen,
+                          fontSize: 15,
                         ),
                       ),
-                    ],
-                  ),
-                ],
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  'Hi, $displayName',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textDark,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: AppColors.textMuted),
+                            ],
+                          ),
+                          Text(
+                            '$roleName • $branchName',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 11.5,
+                              color: AppColors.textMuted,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 6),
               InkWell(
                 onTap: _openArearsReport,
                 borderRadius: BorderRadius.circular(6),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                   child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
                         'View Arears Report',
                         style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w600,
                           color: AppColors.primaryGreen,
                         ),
                       ),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.open_in_new_rounded, size: 14, color: AppColors.primaryGreen),
+                      const SizedBox(width: 3),
+                      const Icon(Icons.open_in_new_rounded, size: 13, color: AppColors.primaryGreen),
                     ],
                   ),
                 ),
@@ -799,6 +778,91 @@ class _ChecklistScreenState extends State<ChecklistScreen>
             ],
           ),
           const SizedBox(height: 14),
+
+          // Daily Department EOD Checklist Action Banner (Module B)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF0C5D37), Color(0xFF16A34A)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF0C5D37).withValues(alpha: 0.22),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.assignment_add,
+                    color: Colors.white,
+                    size: 26,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Daily Operations EOD Report',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Module B • Predefined Department SOPs',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          color: Colors.white.withValues(alpha: 0.85),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFF0C5D37),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    elevation: 0,
+                  ),
+                  onPressed: canCreateChecklist
+                      ? _navigateToCreateChecklist
+                      : () => _navigateToList(0),
+                  child: Text(
+                    canCreateChecklist ? 'Create' : 'View SOPs',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
 
           // Section Title
           Text(
@@ -1099,6 +1163,7 @@ class _ChecklistScreenState extends State<ChecklistScreen>
           const SizedBox(height: 60), // Room for FAB
         ],
       ),
+    ),
     );
   }
 
@@ -1448,7 +1513,23 @@ class _ChecklistScreenState extends State<ChecklistScreen>
   }
 
   Widget _buildChecklistList(ChecklistStatus? statusFilter) {
-    var filtered = _items;
+    final apiChecklists = widget.state.staffChecklistData?.checklistItems;
+    var baseItems = _items;
+    if (apiChecklists != null && apiChecklists.isNotEmpty) {
+      final converted = apiChecklists.map((e) => e.toChecklistItem()).toList();
+      final Map<String, ChecklistItem> map = {};
+      for (final it in converted) {
+        map[it.id] = it;
+      }
+      for (final it in _items) {
+        if (!map.containsKey(it.id)) {
+          map[it.id] = it;
+        }
+      }
+      baseItems = map.values.toList();
+    }
+
+    var filtered = baseItems;
 
     if (statusFilter != null) {
       filtered = filtered.where((i) => i.status == statusFilter).toList();

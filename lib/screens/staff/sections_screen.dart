@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../providers/app_state.dart';
-import '../theme/app_theme.dart';
-import '../widgets/notification_button.dart';
+import '../../providers/app_state.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/notification_button.dart';
 import 'display_management_screen.dart';
 
 class StoreSection {
@@ -37,62 +37,94 @@ class SectionsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sections = [
-      StoreSection(
-        name: 'Fresh Produce',
-        code: 'SEC-01',
-        supervisor: 'Maria Santos',
-        totalSkus: 420,
-        complianceRate: 0.94,
-        icon: Icons.eco_rounded,
-        accentColor: const Color(0xFF16A34A),
-      ),
-      StoreSection(
-        name: 'Dairy & Chilled Foods',
-        code: 'SEC-02',
-        supervisor: 'Ahmed Khan',
-        totalSkus: 680,
-        complianceRate: 0.88,
-        icon: Icons.egg_alt_rounded,
-        accentColor: const Color(0xFF0284C7),
-      ),
-      StoreSection(
-        name: 'Meat & Seafood',
-        code: 'SEC-03',
-        supervisor: 'Carlos Gomez',
-        totalSkus: 310,
-        complianceRate: 0.97,
-        icon: Icons.restaurant_rounded,
-        accentColor: const Color(0xFFDC2626),
-      ),
-      StoreSection(
-        name: 'Bakery & Confectionery',
-        code: 'SEC-04',
-        supervisor: 'Elena Rostova',
-        totalSkus: 240,
-        complianceRate: 0.91,
-        icon: Icons.bakery_dining_rounded,
-        accentColor: const Color(0xFFD97706),
-      ),
-      StoreSection(
-        name: 'Dry Grocery & Beverages',
-        code: 'SEC-05',
-        supervisor: 'David Chen',
-        totalSkus: 1850,
-        complianceRate: 0.85,
-        icon: Icons.local_grocery_store_rounded,
-        accentColor: const Color(0xFF7C3AED),
-      ),
-      StoreSection(
-        name: 'Household & Personal Care',
-        code: 'SEC-06',
-        supervisor: 'Priya Sharma',
-        totalSkus: 920,
-        complianceRate: 0.96,
-        icon: Icons.cleaning_services_rounded,
-        accentColor: const Color(0xFF0D9488),
-      ),
-    ];
+    final currentDept = state.currentUser.department.toLowerCase();
+    final staffName = state.currentUser.name;
+
+    final apiSections = state.staffDashboardData?.storeDepartmentSections.sections;
+    final List<StoreSection> sections;
+
+    if (apiSections != null && apiSections.isNotEmpty) {
+      sections = apiSections.map((s) {
+        return StoreSection(
+          name: s.name,
+          code: s.sectionId,
+          supervisor: s.supervisor,
+          totalSkus: 350,
+          complianceRate: s.auditScore / 100.0,
+          icon: _getSectionIcon(s.name),
+          accentColor: _getSectionColor(s.name),
+        );
+      }).toList();
+    } else {
+      sections = [
+        StoreSection(
+          name: 'Fresh Produce',
+          code: 'SEC-01',
+          supervisor: currentDept.contains('produce')
+              ? '$staffName (Assigned)'
+              : 'Produce Section Lead',
+          totalSkus: 420,
+          complianceRate: 0.94,
+          icon: Icons.eco_rounded,
+          accentColor: const Color(0xFF16A34A),
+        ),
+        StoreSection(
+          name: 'Dairy & Chilled Foods',
+          code: 'SEC-02',
+          supervisor: currentDept.contains('dairy')
+              ? '$staffName (Assigned)'
+              : 'Dairy Operations Lead',
+          totalSkus: 680,
+          complianceRate: 0.88,
+          icon: Icons.egg_alt_rounded,
+          accentColor: const Color(0xFF0284C7),
+        ),
+        StoreSection(
+          name: 'Meat & Seafood',
+          code: 'SEC-03',
+          supervisor: currentDept.contains('meat') || currentDept.contains('seafood')
+              ? '$staffName (Assigned)'
+              : 'Meat & Butchery Lead',
+          totalSkus: 310,
+          complianceRate: 0.97,
+          icon: Icons.restaurant_rounded,
+          accentColor: const Color(0xFFDC2626),
+        ),
+        StoreSection(
+          name: 'Bakery & Confectionery',
+          code: 'SEC-04',
+          supervisor: currentDept.contains('bakery')
+              ? '$staffName (Assigned)'
+              : 'Bakery Section Lead',
+          totalSkus: 240,
+          complianceRate: 0.91,
+          icon: Icons.bakery_dining_rounded,
+          accentColor: const Color(0xFFD97706),
+        ),
+        StoreSection(
+          name: 'Dry Grocery & Store Ops',
+          code: 'SEC-05',
+          supervisor: (currentDept.contains('store') || currentDept.contains('grocery'))
+              ? '$staffName (Assigned)'
+              : 'Store Operations Lead',
+          totalSkus: 1850,
+          complianceRate: 0.85,
+          icon: Icons.local_grocery_store_rounded,
+          accentColor: const Color(0xFF7C3AED),
+        ),
+        StoreSection(
+          name: 'Household & Personal Care',
+          code: 'SEC-06',
+          supervisor: currentDept.contains('household')
+              ? '$staffName (Assigned)'
+              : 'Household Operations Lead',
+          totalSkus: 920,
+          complianceRate: 0.96,
+          icon: Icons.cleaning_services_rounded,
+          accentColor: const Color(0xFF0D9488),
+        ),
+      ];
+    }
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
@@ -203,7 +235,7 @@ class SectionsScreen extends StatelessWidget {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (ctx) => const DisplayManagementScreen(),
+                          builder: (ctx) => DisplayManagementScreen(state: state),
                         ),
                       );
                     },
@@ -251,7 +283,7 @@ class SectionsScreen extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (ctx) => const DisplayManagementScreen(),
+                      builder: (ctx) => DisplayManagementScreen(state: state),
                     ),
                   );
                 },
@@ -305,7 +337,7 @@ class SectionsScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Supervisor: ${s.supervisor} • ${s.totalSkus} SKUs',
+                            'Supervisor: ${s.supervisor} â€¢ ${s.totalSkus} SKUs',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.plusJakartaSans(
@@ -346,5 +378,31 @@ class SectionsScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  IconData _getSectionIcon(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('produce') || lower.contains('fruit')) return Icons.eco_rounded;
+    if (lower.contains('dairy') || lower.contains('chilled')) return Icons.egg_alt_rounded;
+    if (lower.contains('meat') || lower.contains('butcher')) return Icons.restaurant_rounded;
+    if (lower.contains('bake') || lower.contains('bread')) return Icons.bakery_dining_rounded;
+    if (lower.contains('frozen')) return Icons.ac_unit_rounded;
+    if (lower.contains('beverag') || lower.contains('drink')) return Icons.local_drink_rounded;
+    if (lower.contains('household')) return Icons.cleaning_services_rounded;
+    if (lower.contains('care') || lower.contains('beauty')) return Icons.spa_rounded;
+    return Icons.local_grocery_store_rounded;
+  }
+
+  Color _getSectionColor(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('produce')) return const Color(0xFF16A34A);
+    if (lower.contains('dairy')) return const Color(0xFF0284C7);
+    if (lower.contains('meat')) return const Color(0xFFDC2626);
+    if (lower.contains('bake')) return const Color(0xFFD97706);
+    if (lower.contains('frozen')) return const Color(0xFF0EA5E9);
+    if (lower.contains('beverag')) return const Color(0xFFEA580C);
+    if (lower.contains('household')) return const Color(0xFF0D9488);
+    if (lower.contains('care')) return const Color(0xFFDB2777);
+    return const Color(0xFF7C3AED);
   }
 }

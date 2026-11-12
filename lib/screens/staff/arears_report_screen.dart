@@ -1,22 +1,56 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../models/checklist_model.dart';
-import '../theme/app_theme.dart';
+import '../../models/checklist_model.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/gm_theme.dart';
 
 class ArearsReportScreen extends StatelessWidget {
   final List<ChecklistItem> items;
   final Function(int)? onNavigateToTab;
+  final Function(String)? onApprove;
 
   const ArearsReportScreen({
     super.key,
-    required this.items,
+    this.items = const [],
     this.onNavigateToTab,
+    this.onApprove,
   });
+
+  static List<ChecklistItem> get defaultArears => [
+        ChecklistItem(
+          id: 'chk-5',
+          title: 'Bakery Section Checklist',
+          section: 'Bakery',
+          dueTime: '12:00 PM',
+          status: ChecklistStatus.arears,
+          notes: 'Pastry oven temperature log was missed during rush hour.',
+          description: 'Oven temperature calibration, morning bread batch inspection, and display setup.',
+        ),
+        ChecklistItem(
+          id: 'chk-arr-2',
+          title: 'Module 8: Produce Display Arrangement',
+          section: 'Fresh Produce',
+          dueTime: '10:00 AM',
+          status: ChecklistStatus.arears,
+          notes: 'Morning 10:00 AM display submission cutoff passed without supervisor photo upload.',
+          description: 'Daily aisle fronting photo verification before customer opening rush.',
+        ),
+        ChecklistItem(
+          id: 'chk-arr-3',
+          title: 'Module 9: Chilled Dairy Wastage Register',
+          section: 'Dairy',
+          dueTime: '01:00 PM',
+          status: ChecklistStatus.arears,
+          notes: 'Previous day wastage register upload pending admin authorization.',
+          description: 'Damaged and culled dairy items reconciliation.',
+        ),
+      ];
 
   @override
   Widget build(BuildContext context) {
+    final activeItems = items.isNotEmpty ? items : defaultArears;
     final arearsItems =
-        items.where((i) => i.status == ChecklistStatus.arears).toList();
+        activeItems.where((i) => i.status == ChecklistStatus.arears).toList();
     final arearsCount = arearsItems.length;
 
     // Group by section
@@ -26,9 +60,9 @@ class ArearsReportScreen extends StatelessWidget {
     }
 
     return Scaffold(
-      backgroundColor: AppColors.scaffoldBackground,
+      backgroundColor: GmColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.primaryGreen,
+        backgroundColor: GmColors.primaryNavy,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(

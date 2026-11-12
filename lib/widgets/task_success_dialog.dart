@@ -3,7 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../models/task_model.dart';
 import '../providers/app_state.dart';
-import '../screens/submitted_tasks_screen.dart';
+import '../screens/staff/submitted_tasks_screen.dart';
 import '../theme/app_theme.dart';
 
 class TaskSuccessDialog extends StatelessWidget {

@@ -39,50 +39,92 @@ class DayFreshBottomNav extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _buildNavItem(
-                index: 0,
-                icon: isGeneralManager
-                    ? Icons.admin_panel_settings_outlined
-                    : isStoreManager
-                        ? Icons.storefront_outlined
-                        : Icons.home_outlined,
-                activeIcon: isGeneralManager
-                    ? Icons.admin_panel_settings_rounded
-                    : isStoreManager
-                        ? Icons.storefront_rounded
-                        : Icons.home_rounded,
-                label: isGeneralManager
-                    ? 'GM Hub'
-                    : isStoreManager
-                        ? 'SM Hub'
-                        : 'Dashboard',
-              ),
-              _buildNavItem(
-                index: 1,
-                icon: Icons.assignment_outlined,
-                activeIcon: Icons.assignment_rounded,
-                label: 'Tasks',
-              ),
-              _buildNavItem(
-                index: 2,
-                icon: Icons.checklist_rtl_rounded,
-                activeIcon: Icons.checklist_rounded,
-                label: 'Checklist',
-              ),
-              _buildNavItem(
-                index: 3,
-                icon: Icons.storefront_outlined,
-                activeIcon: Icons.storefront_rounded,
-                label: 'Sections',
-              ),
-              _buildNavItem(
-                index: 4,
-                icon: Icons.more_horiz_rounded,
-                activeIcon: Icons.more_horiz_rounded,
-                label: 'More',
-              ),
-            ],
+            children: isGeneralManager
+                ? [
+                    _buildNavItem(
+                      index: 0,
+                      icon: Icons.dashboard_outlined,
+                      activeIcon: Icons.dashboard_rounded,
+                      label: 'Home',
+                    ),
+                    _buildNavItem(
+                      index: 1,
+                      icon: Icons.assignment_outlined,
+                      activeIcon: Icons.assignment_rounded,
+                      label: 'Tasks',
+                    ),
+                    _buildNavItem(
+                      index: 2,
+                      icon: Icons.hub_outlined,
+                      activeIcon: Icons.hub_rounded,
+                      label: 'Operations',
+                    ),
+                    _buildNavItem(
+                      index: 3,
+                      icon: Icons.person_outline_rounded,
+                      activeIcon: Icons.person_rounded,
+                      label: 'Profile',
+                    ),
+                  ]
+                : isStoreManager
+                    ? [
+                        _buildNavItem(
+                          index: 0,
+                          icon: Icons.storefront_outlined,
+                          activeIcon: Icons.storefront_rounded,
+                          label: 'Home',
+                        ),
+                        _buildNavItem(
+                          index: 1,
+                          icon: Icons.assignment_outlined,
+                          activeIcon: Icons.assignment_rounded,
+                          label: 'Tasks',
+                        ),
+                        _buildNavItem(
+                          index: 2,
+                          icon: Icons.folder_special_outlined,
+                          activeIcon: Icons.folder_special_rounded,
+                          label: 'Reports',
+                        ),
+                        _buildNavItem(
+                          index: 3,
+                          icon: Icons.person_outline_rounded,
+                          activeIcon: Icons.person_rounded,
+                          label: 'Profile',
+                        ),
+                      ]
+                    : [
+                        _buildNavItem(
+                          index: 0,
+                          icon: Icons.home_outlined,
+                          activeIcon: Icons.home_rounded,
+                          label: 'Dashboard',
+                        ),
+                        _buildNavItem(
+                          index: 1,
+                          icon: Icons.assignment_outlined,
+                          activeIcon: Icons.assignment_rounded,
+                          label: 'Tasks',
+                        ),
+                        _buildNavItem(
+                          index: 2,
+                          icon: Icons.checklist_rtl_rounded,
+                          activeIcon: Icons.checklist_rounded,
+                          label: 'Checklist',
+                        ),
+                        _buildNavItem(
+                          index: 3,
+                          icon: Icons.storefront_outlined,
+                          activeIcon: Icons.storefront_rounded,
+                          label: 'Sections',
+                        ),
+                        _buildNavItem(
+                          index: 4,
+                          icon: Icons.more_horiz_rounded,
+                          activeIcon: Icons.more_horiz_rounded,
+                          label: 'More',
+                        ),
+                      ],
           ),
         ),
       ),

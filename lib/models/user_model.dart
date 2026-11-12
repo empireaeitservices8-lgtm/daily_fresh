@@ -5,21 +5,31 @@ enum UserRole {
 }
 
 class UserModel {
+  final int? id;
   final String name;
   final String username;
+  final String email;
   final String phone;
   final String role;
+  final int? branchId;
   final String storeBranch;
+  final int? departmentId;
+  final String department;
   final String employeeId;
   final UserRole userRole;
   final String? avatarUrl;
 
   const UserModel({
+    this.id,
     required this.name,
     this.username = 'staff',
+    this.email = '',
     required this.phone,
     required this.role,
+    this.branchId,
     required this.storeBranch,
+    this.departmentId,
+    this.department = 'Sales & Operations',
     required this.employeeId,
     this.userRole = UserRole.staff,
     this.avatarUrl,
@@ -39,35 +49,50 @@ class UserModel {
   }
 
   UserModel copyWith({
+    int? id,
     String? name,
     String? username,
+    String? email,
     String? phone,
     String? role,
+    int? branchId,
     String? storeBranch,
+    int? departmentId,
+    String? department,
     String? employeeId,
     UserRole? userRole,
     String? avatarUrl,
   }) {
     return UserModel(
+      id: id ?? this.id,
       name: name ?? this.name,
       username: username ?? this.username,
+      email: email ?? this.email,
       phone: phone ?? this.phone,
       role: role ?? this.role,
+      branchId: branchId ?? this.branchId,
       storeBranch: storeBranch ?? this.storeBranch,
+      departmentId: departmentId ?? this.departmentId,
+      department: department ?? this.department,
       employeeId: employeeId ?? this.employeeId,
       userRole: userRole ?? this.userRole,
       avatarUrl: avatarUrl ?? this.avatarUrl,
     );
   }
 
-  // Pre-configured Staff user (Juan Dela Cruz)
+  // Live Staff profile (/auth/me) as default staff
   static const UserModel defaultStaff = UserModel(
-    name: 'Juan Dela Cruz',
-    username: 'staff',
-    phone: '+91 98765 43210',
-    role: 'Store Operations Supervisor',
-    storeBranch: 'DayFresh Hypermarket #104 - City Center',
-    employeeId: 'DF-STF-104',
+    id: 16,
+    name: 'aslam aslam',
+    username: 'aslam',
+    email: 'aslam@gmail.com',
+    phone: '7363556353',
+    role: 'Store Operations Staff',
+    branchId: 2,
+    storeBranch: 'kerala Branch',
+    departmentId: 3,
+    department: 'Store',
+    employeeId: 'DF-STF-16',
     userRole: UserRole.staff,
   );
 
@@ -75,9 +100,11 @@ class UserModel {
   static const UserModel defaultSM = UserModel(
     name: 'Marcus Vance',
     username: 'sm',
+    email: 'marcus.vance@dayfresh.com',
     phone: '+91 98450 67890',
     role: 'Store Manager (SM)',
     storeBranch: 'DayFresh Hypermarket #104 - City Center',
+    department: 'Store Management',
     employeeId: 'DF-SM-104',
     userRole: UserRole.storeManager,
   );
@@ -86,10 +113,98 @@ class UserModel {
   static const UserModel defaultGM = UserModel(
     name: 'Alexander Wright',
     username: 'gm',
+    email: 'alexander.wright@dayfresh.com',
     phone: '+91 98950 12345',
     role: 'General Manager (GM)',
     storeBranch: 'DayFresh Regional HQ - Kochi',
+    department: 'Executive Operations',
     employeeId: 'DF-GM-001',
     userRole: UserRole.generalManager,
   );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'username': username,
+        'email': email,
+        'phone': phone,
+        'role': role,
+        'branchId': branchId,
+        'storeBranch': storeBranch,
+        'departmentId': departmentId,
+        'department': department,
+        'employeeId': employeeId,
+        'userRole': userRole.name,
+        'avatarUrl': avatarUrl,
+      };
+
+  factory UserModel.fromJson(Map<String, dynamic> json) {
+    UserRole mappedRole = UserRole.staff;
+    final rName = (json['userRole'] ?? json['role'] ?? 'staff').toString().toLowerCase();
+    if (rName.contains('gm') || rName.contains('general')) {
+      mappedRole = UserRole.generalManager;
+    } else if (rName.contains('store') || rName.contains('manager') || rName.contains('sm')) {
+      mappedRole = UserRole.storeManager;
+    }
+
+    final int? id = json['id'] is int ? json['id'] as int : int.tryParse(json['id']?.toString() ?? '');
+    return UserModel(
+      id: id,
+      name: json['name'] as String? ?? (json['username'] as String? ?? 'aslam aslam'),
+      username: json['username'] as String? ?? 'aslam',
+      email: json['email'] as String? ?? '',
+      phone: json['phone'] as String? ?? '',
+      role: json['role'] as String? ?? 'Store Operations Staff',
+      branchId: json['branchId'] is int ? json['branchId'] as int : (json['branch'] is int ? json['branch'] as int : null),
+      storeBranch: json['storeBranch'] as String? ?? (json['branch_name'] as String? ?? 'kerala Branch'),
+      departmentId: json['departmentId'] is int ? json['departmentId'] as int : (json['department'] is int ? json['department'] as int : null),
+      department: json['department'] as String? ?? (json['department_name'] as String? ?? 'Store'),
+      employeeId: json['employeeId'] as String? ?? (id != null ? 'DF-STF-$id' : 'DF-STF-16'),
+      userRole: mappedRole,
+      avatarUrl: json['avatarUrl'] as String?,
+    );
+  }
+
+  /// Parses the /auth/me or login response user payload
+  factory UserModel.fromApi(Map<String, dynamic> json) {
+    final rawRole = (json['role'] ?? 'staff').toString().toLowerCase();
+    final UserRole mappedRole;
+    if (rawRole.contains('gm') || rawRole.contains('general') || rawRole.contains('admin')) {
+      mappedRole = UserRole.generalManager;
+    } else if (rawRole.contains('store') || rawRole.contains('manager') || rawRole.contains('sm') || rawRole == 'dept_manager') {
+      mappedRole = UserRole.storeManager;
+    } else {
+      mappedRole = UserRole.staff;
+    }
+
+    final firstName = json['first_name']?.toString() ?? '';
+    final lastName = json['last_name']?.toString() ?? '';
+    final fullName = ('$firstName $lastName').trim();
+    final username = json['username']?.toString() ?? 'aslam';
+    final int? id = json['id'] is int ? json['id'] as int : int.tryParse(json['id']?.toString() ?? '');
+    final int? branchId = json['branch'] is int ? json['branch'] as int : int.tryParse(json['branch']?.toString() ?? '');
+    final int? deptId = json['department'] is int ? json['department'] as int : int.tryParse(json['department']?.toString() ?? '');
+
+    final roleLabel = mappedRole == UserRole.generalManager
+        ? 'General Manager (GM)'
+        : (mappedRole == UserRole.storeManager ? 'Store Manager (SM)' : 'Store Operations Staff');
+
+    final branchName = json['branch_name']?.toString() ?? (branchId != null ? 'kerala Branch' : 'Main Branch');
+    final deptName = json['department_name']?.toString() ?? 'Store';
+
+    return UserModel(
+      id: id ?? 16,
+      name: fullName.isNotEmpty ? fullName : username,
+      username: username,
+      email: json['email']?.toString() ?? '',
+      phone: json['phone']?.toString() ?? '',
+      role: roleLabel,
+      branchId: branchId ?? 2,
+      storeBranch: branchName,
+      departmentId: deptId ?? 3,
+      department: deptName,
+      employeeId: id != null ? 'DF-STF-$id' : 'DF-STF-16',
+      userRole: mappedRole,
+    );
+  }
 }

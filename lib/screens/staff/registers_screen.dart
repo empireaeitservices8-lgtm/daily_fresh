@@ -1,13 +1,16 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
-import '../models/register_model.dart';
-import '../theme/app_theme.dart';
+import '../../models/register_model.dart';
+import '../../providers/app_state.dart';
+import '../../services/offline_sync_service.dart';
+import '../../theme/app_theme.dart';
 
 class RegistersScreen extends StatefulWidget {
   final VoidCallback? onBack;
+  final AppState? state;
 
-  const RegistersScreen({super.key, this.onBack});
+  const RegistersScreen({super.key, this.onBack, this.state});
 
   @override
   State<RegistersScreen> createState() => _RegistersScreenState();
@@ -16,6 +19,7 @@ class RegistersScreen extends StatefulWidget {
 class _RegistersScreenState extends State<RegistersScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  bool _isUploading = false;
 
   final List<String> _operationsDepartments = [
     'Inventory & Warehouse',
@@ -76,7 +80,9 @@ class _RegistersScreenState extends State<RegistersScreen>
     super.dispose();
   }
 
-  void _submit() {
+  void _submit() async {
+    if (_isUploading) return;
+
     if (_selectedRegisterIds.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select at least one register type')),
@@ -84,20 +90,50 @@ class _RegistersScreenState extends State<RegistersScreen>
       return;
     }
 
+    if (_attachedFiles.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please attach at least one register log file')),
+      );
+      return;
+    }
+
+    setState(() {
+      _isUploading = true;
+    });
+
+    await Future.delayed(const Duration(milliseconds: 350));
+    if (!mounted) return;
+
+    final submitter = widget.state?.currentUser.name ?? 'Juan Dela Cruz';
+
     final newSub = RegisterSubmission(
       id: 'reg-${DateTime.now().millisecondsSinceEpoch}',
-      submissionDate: DateTime(2024, 5, 15, 9, 50),
+      submissionDate: DateTime.now(),
       department: _selectedDepartment,
       selectedRegisterIds: _selectedRegisterIds.toList(),
+      submitterName: submitter,
       notes: _notesController.text.trim().isNotEmpty
           ? _notesController.text.trim()
           : 'Daily register update logged.',
       fileNames: List.from(_attachedFiles),
     );
 
+    widget.state?.markSectionRegistersUploaded();
+    widget.state?.offlineService.enqueueSubmission(
+      type: OfflineItemType.sectionRegister,
+      title: 'Registers: ${_selectedRegisterIds.join(", ")}',
+      submitter: submitter,
+      payload: {
+        'department': _selectedDepartment,
+        'registers': _selectedRegisterIds.toList(),
+        'files': _attachedFiles,
+      },
+    );
+
     setState(() {
       _submissions.insert(0, newSub);
       _notesController.clear();
+      _isUploading = false;
     });
 
     ScaffoldMessenger.of(context).showSnackBar(
@@ -367,13 +403,22 @@ class _RegistersScreenState extends State<RegistersScreen>
                                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                                 ),
                               ),
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline_rounded, size: 16, color: Colors.red),
+                                tooltip: 'Remove file',
+                                onPressed: () {
+                                  setState(() {
+                                    _attachedFiles.remove(f);
+                                  });
+                                },
+                              ),
                             ],
                           ),
                         ),
                       ),
                       const SizedBox(height: 18),
 
-                      // Submit Button
+                      // Submit Button with Loading State
                       SizedBox(
                         width: double.infinity,
                         height: 48,
@@ -383,14 +428,20 @@ class _RegistersScreenState extends State<RegistersScreen>
                             foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           ),
-                          onPressed: _submit,
-                          child: Text(
-                            'Submit Register Updates',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
+                          onPressed: _isUploading ? null : _submit,
+                          child: _isUploading
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                )
+                              : Text(
+                                  'Submit Register Updates',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
                         ),
                       ),
                     ],

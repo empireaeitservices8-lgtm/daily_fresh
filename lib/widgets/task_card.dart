@@ -21,14 +21,13 @@ class TaskCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    String timeText = task.time;
-    if (showDuePrefix) {
-      timeText = 'Due: ${task.time}';
-    } else if (showSubmittedPrefix || task.status == TaskStatus.submitted) {
-      timeText = 'Submitted: ${task.time}';
-    }
+    final localTarget = task.targetExecutionDate.toLocal();
+    final localDeadline = task.deadline.toLocal();
 
-    final targetDateStr = DateFormat('MMM d').format(task.targetExecutionDate);
+    final targetDateStr = (localTarget.hour == 0 && localTarget.minute == 0)
+        ? DateFormat('MMM d, yyyy').format(localTarget)
+        : DateFormat('MMM d, hh:mm a').format(localTarget);
+    final deadlineStr = DateFormat('MMM d, hh:mm a').format(localDeadline);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -54,49 +53,110 @@ class TaskCard extends StatelessWidget {
           highlightColor: AppColors.primaryGreen.withValues(alpha: 0.03),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Row(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        task.title,
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textDark,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '${task.department} • Target: $targetDateStr ($timeText)',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          PriorityBadge(priority: task.priority),
-                          if (task.attachedFiles.isNotEmpty) ...[
-                            const SizedBox(width: 6),
-                            const Icon(Icons.attach_file_rounded, size: 14, color: AppColors.textMuted),
+                          Text(
+                            task.title,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textDark,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '${task.branch} • ${task.department}',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primaryGreen,
+                            ),
+                          ),
+                          if (task.description.isNotEmpty) ...[
+                            const SizedBox(height: 5),
                             Text(
-                              '${task.attachedFiles.length} files',
-                              style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
+                              task.description,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                                color:
+                                    AppColors.textDark.withValues(alpha: 0.75),
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ],
                         ],
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 8),
+                    StatusBadge(status: task.status),
+                  ],
                 ),
-                StatusBadge(status: task.status),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Icon(Icons.person_pin_rounded,
+                        size: 14, color: AppColors.textMuted),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        'Assigned To: ${task.assignedTo}',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textDark,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(Icons.schedule_rounded,
+                        size: 13, color: AppColors.textMuted),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        'Target: $targetDateStr • Due: $deadlineStr',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textMuted,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    PriorityBadge(priority: task.priority),
+                    const SizedBox(width: 6),
+                    ExecutionLevelBadge(level: task.executionLevel),
+                    if (task.attachedFiles.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      const Icon(Icons.attach_file_rounded,
+                          size: 14, color: AppColors.textMuted),
+                      Text(
+                        '${task.attachedFiles.length} files',
+                        style: const TextStyle(
+                            fontSize: 10.5, color: AppColors.textMuted),
+                      ),
+                    ],
+                  ],
+                ),
               ],
             ),
           ),

@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../models/task_model.dart';
-import '../providers/app_state.dart';
-import '../theme/app_theme.dart';
-import '../widgets/task_card.dart';
+import 'package:intl/intl.dart';
+import '../../models/task_model.dart';
+import '../../providers/app_state.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/task_card.dart';
 
 class SubmittedTasksScreen extends StatefulWidget {
   final AppState state;
@@ -86,14 +87,17 @@ class _SubmittedTasksScreenState extends State<SubmittedTasksScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Submitted: ${task.time} • May 15, 2024',
+                task.submittedAt != null
+                    ? 'Submitted: ${DateFormat('hh:mm a â€¢ MMM d, yyyy').format(task.submittedAt!.toLocal())}'
+                    : (task.time.isNotEmpty ? 'Submitted: ${task.time}' : 'Submitted'),
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 12.5,
                   color: AppColors.textMuted,
                 ),
               ),
               const Divider(height: 28),
-              _buildDetailRow('Total SKU Count', '${task.skuCount ?? 250} items'),
+              if (task.skuCount != null)
+                _buildDetailRow('Total SKU Count', '${task.skuCount} items'),
               _buildDetailRow(
                 'Discrepancy Found',
                 (task.discrepancyFound ?? false) ? 'Yes' : 'No',
@@ -133,9 +137,174 @@ class _SubmittedTasksScreenState extends State<SubmittedTasksScreen> {
                   ),
                 ),
               ],
+              if (widget.state.isStoreManager || widget.state.isGeneralManager) ...[
+                const SizedBox(height: 16),
+                if (widget.state.isTaskApproved(task.id))
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFDCFCE7),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFF86EFAC)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.verified_rounded, color: Color(0xFF16A34A), size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Verified & Approved by Store Manager (${widget.state.currentUser.name})',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: const Color(0xFF15803D),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Divider(height: 24),
+                      Text(
+                        'Store Manager Operational Review',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textDark,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF16A34A),
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                padding: const EdgeInsets.symmetric(vertical: 11),
+                              ),
+                              icon: const Icon(Icons.check_circle_rounded, size: 18),
+                              label: Text(
+                                'Approve Work',
+                                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700, fontSize: 13),
+                              ),
+                              onPressed: () {
+                                widget.state.approveTaskSubmission(task.id);
+                                Navigator.pop(ctx);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    backgroundColor: const Color(0xFF16A34A),
+                                    content: Text('Submission for "${task.title}" approved by SM.'),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: const Color(0xFFDC2626),
+                                side: const BorderSide(color: Color(0xFFDC2626)),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                padding: const EdgeInsets.symmetric(vertical: 11),
+                              ),
+                              icon: const Icon(Icons.assignment_return_rounded, size: 18),
+                              label: Text(
+                                'Return / Correct',
+                                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700, fontSize: 12),
+                              ),
+                              onPressed: () {
+                                _showReturnCorrectionDialog(task, ctx);
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+              ],
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  void _showReturnCorrectionDialog(TaskItem task, BuildContext parentSheetCtx) {
+    final remarksController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          'Return for Correction',
+          style: GoogleFonts.plusJakartaSans(
+            fontWeight: FontWeight.w700,
+            fontSize: 17,
+            color: const Color(0xFFDC2626),
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Specify what needs correction for "${task.title}". The task will be reopened for the assigned associate to address.',
+              style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: AppColors.textMuted),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: remarksController,
+              maxLines: 3,
+              decoration: InputDecoration(
+                hintText: 'e.g., Aisle 4 facing is misaligned. Please re-check SKU count and upload fresh photo.',
+                hintStyle: GoogleFonts.plusJakartaSans(fontSize: 12),
+                contentPadding: const EdgeInsets.all(12),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: Text(
+              'Cancel',
+              style: GoogleFonts.plusJakartaSans(color: AppColors.textMuted, fontWeight: FontWeight.w600),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: () {
+              final remarks = remarksController.text.trim().isEmpty
+                  ? 'Correction required by Store Manager'
+                  : remarksController.text.trim();
+              widget.state.returnTaskSubmissionForCorrection(task.id, remarks);
+              Navigator.pop(dialogCtx);
+              Navigator.pop(parentSheetCtx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  backgroundColor: const Color(0xFFDC2626),
+                  content: Text('Task "${task.title}" returned to assigned team with correction remarks.'),
+                ),
+              );
+            },
+            child: Text(
+              'Return Task',
+              style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700, color: Colors.white),
+            ),
+          ),
+        ],
       ),
     );
   }

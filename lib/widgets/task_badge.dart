@@ -57,14 +57,33 @@ class StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isCompleted = status == TaskStatus.submitted;
-    final String label = isCompleted ? 'Completed' : 'Pending';
-    final Color textColor = isCompleted
-        ? AppColors.statusCompletedText
-        : AppColors.statusPendingText;
-    final Color bgColor = isCompleted
-        ? AppColors.statusCompletedBg
-        : AppColors.statusPendingBg;
+    Color textColor;
+    Color bgColor;
+    String label;
+
+    switch (status) {
+      case TaskStatus.pending:
+        label = 'Pending';
+        textColor = const Color(0xFFD97706);
+        bgColor = const Color(0xFFFEF3C7);
+        break;
+      case TaskStatus.inProgress:
+        label = 'In Progress';
+        textColor = const Color(0xFF2563EB);
+        bgColor = const Color(0xFFEFF6FF);
+        break;
+      case TaskStatus.completed:
+      case TaskStatus.submitted:
+        label = 'Completed';
+        textColor = AppColors.statusCompletedText;
+        bgColor = AppColors.statusCompletedBg;
+        break;
+      case TaskStatus.overdue:
+        label = 'Overdue';
+        textColor = const Color(0xFFDC2626);
+        bgColor = const Color(0xFFFEE2E2);
+        break;
+    }
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
@@ -77,6 +96,46 @@ class StatusBadge extends StatelessWidget {
         style: GoogleFonts.plusJakartaSans(
           fontSize: 11,
           fontWeight: FontWeight.w600,
+          color: textColor,
+        ),
+      ),
+    );
+  }
+}
+
+class ExecutionLevelBadge extends StatelessWidget {
+  final String level;
+
+  const ExecutionLevelBadge({super.key, required this.level});
+
+  @override
+  Widget build(BuildContext context) {
+    Color textColor;
+    Color bgColor;
+
+    final normalized = level.toLowerCase();
+    if (normalized.contains('high')) {
+      textColor = const Color(0xFF7C3AED);
+      bgColor = const Color(0xFFF3E8FF);
+    } else if (normalized.contains('mid')) {
+      textColor = const Color(0xFF0D9488);
+      bgColor = const Color(0xFFCCFBF1);
+    } else {
+      textColor = const Color(0xFF0284C7);
+      bgColor = const Color(0xFFE0F2FE);
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        level,
+        style: GoogleFonts.plusJakartaSans(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
           color: textColor,
         ),
       ),

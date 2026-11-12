@@ -1,11 +1,37 @@
 enum TaskPriority { high, medium, low }
 
-enum TaskStatus { pending, submitted }
+enum TaskStatus {
+  pending,
+  inProgress,
+  completed,
+  overdue,
+  submitted,
+}
+
+extension TaskStatusX on TaskStatus {
+  String get label {
+    switch (this) {
+      case TaskStatus.pending:
+        return 'Pending';
+      case TaskStatus.inProgress:
+        return 'In Progress';
+      case TaskStatus.completed:
+      case TaskStatus.submitted:
+        return 'Completed';
+      case TaskStatus.overdue:
+        return 'Overdue';
+    }
+  }
+
+  bool get isCompleted => this == TaskStatus.completed || this == TaskStatus.submitted;
+}
+
+enum SyncStatus { synced, pendingSync, failed }
 
 class TaskItem {
   final String id;
   final String title;
-  final String time;
+  String time;
   final TaskPriority priority;
   TaskStatus status;
   final String description;
@@ -13,7 +39,12 @@ class TaskItem {
   final String department;
   final DateTime createdDate;
   final DateTime targetExecutionDate;
+  final DateTime deadline;
   String submitterName;
+  String assignedTo;
+  String assignedBy;
+  String executionLevel; // 'High-Level', 'Mid-Level', 'Lower-Level'
+  String branchLocation;
   int? skuCount;
   bool? discrepancyFound;
   String? discrepancyDetails;
@@ -22,6 +53,12 @@ class TaskItem {
   List<String> attachedFiles;
   DateTime? submittedAt;
   final String category;
+  SyncStatus syncStatus;
+  int? rawId;
+  int? branchId;
+  String? branchCode;
+  int? departmentId;
+  List<Map<String, dynamic>>? assignments;
 
   TaskItem({
     required this.id,
@@ -34,7 +71,12 @@ class TaskItem {
     String? department,
     DateTime? createdDate,
     DateTime? targetExecutionDate,
+    DateTime? deadline,
     this.submitterName = 'Juan Dela Cruz',
+    String? assignedTo,
+    this.assignedBy = 'Alexander Wright (GM)',
+    this.executionLevel = 'Mid-Level',
+    this.branchLocation = 'City Center, Kochi',
     this.skuCount,
     this.discrepancyFound,
     this.discrepancyDetails,
@@ -43,11 +85,116 @@ class TaskItem {
     List<String>? attachedFiles,
     this.submittedAt,
     this.category = 'General Operations',
-  })  : department = department ?? category,
+    this.syncStatus = SyncStatus.synced,
+    this.rawId,
+    this.branchId,
+    this.branchCode,
+    this.departmentId,
+    this.assignments,
+  })  : assignedTo = assignedTo ?? submitterName,
+        department = department ?? category,
         createdDate = createdDate ?? DateTime(2024, 5, 14, 9, 0),
         targetExecutionDate = targetExecutionDate ?? DateTime(2024, 5, 15, 18, 0),
+        deadline = deadline ?? (targetExecutionDate ?? DateTime(2024, 5, 15, 18, 0)).add(const Duration(hours: 2)),
         photoUrls = photoUrls ?? [],
         attachedFiles = attachedFiles ?? [];
+
+  /// Parse Task response directly from backend /tasks/ API endpoint
+  factory TaskItem.fromApiJson(Map<String, dynamic> json, {TaskStatus defaultStatus = TaskStatus.pending}) {
+    final int rawId = json['id'] is int ? json['id'] as int : int.tryParse(json['id']?.toString() ?? '1') ?? 1;
+    final String rawName = json['name']?.toString() ?? 'Assigned Store Task';
+    final String details = json['details']?.toString() ?? '';
+    final String branchName = json['branch_name']?.toString() ?? json['branch_code']?.toString() ?? 'Branch ${json['branch'] ?? '1'}';
+    final String deptName = json['department_name']?.toString() ?? 'General Store';
+    final String levelStr = (json['level'] ?? 'mid_level').toString().toLowerCase();
+
+    String executionLevel = 'Mid-Level';
+    TaskPriority priority = TaskPriority.medium;
+    if (levelStr.contains('high')) {
+      executionLevel = 'High-Level';
+      priority = TaskPriority.high;
+    } else if (levelStr.contains('lower') || levelStr.contains('low')) {
+      executionLevel = 'Lower-Level';
+      priority = TaskPriority.low;
+    }
+
+    final String statusStr = (json['status'] ?? '').toString().toLowerCase();
+    TaskStatus status = defaultStatus;
+    if (statusStr.contains('comp') || statusStr.contains('subm')) {
+      status = TaskStatus.completed;
+    } else if (statusStr.contains('prog')) {
+      status = TaskStatus.inProgress;
+    } else if (statusStr.contains('over')) {
+      status = TaskStatus.overdue;
+    } else if (statusStr.contains('pend')) {
+      status = TaskStatus.pending;
+    }
+
+    DateTime createdDate = DateTime.now();
+    if (json['created_at'] != null) {
+      createdDate = DateTime.tryParse(json['created_at'].toString())?.toLocal() ?? DateTime.now();
+    }
+
+    DateTime targetDate = createdDate.add(const Duration(days: 1));
+    if (json['target_date'] != null) {
+      targetDate = DateTime.tryParse(json['target_date'].toString())?.toLocal() ?? targetDate;
+    }
+
+    DateTime deadline = targetDate.add(const Duration(hours: 4));
+    if (json['deadline'] != null) {
+      deadline = DateTime.tryParse(json['deadline'].toString())?.toLocal() ?? deadline;
+    }
+
+    String assignedTo = (json['assigned_to_name'] ?? '').toString().trim();
+    if (assignedTo.isEmpty && json['assignments'] is List && (json['assignments'] as List).isNotEmpty) {
+      final first = (json['assignments'] as List).first;
+      if (first is Map && first['assignee_name'] != null) {
+        assignedTo = first['assignee_name'].toString();
+      }
+    }
+    if (assignedTo.isEmpty) {
+      assignedTo = 'Store Staff';
+    }
+
+    String assignedBy = 'General Manager (HQ)';
+    if (json['created_by_name'] != null && json['created_by_name'].toString().isNotEmpty) {
+      assignedBy = '${json['created_by_name']} (HQ)';
+    }
+
+    final int? branchId = json['branch'] is int ? json['branch'] as int : int.tryParse(json['branch']?.toString() ?? '');
+    final String? branchCode = json['branch_code']?.toString();
+    final int? departmentId = json['department'] is int ? json['department'] as int : int.tryParse(json['department']?.toString() ?? '');
+
+    final hour = deadline.hour % 12 == 0 ? 12 : deadline.hour % 12;
+    final minute = deadline.minute.toString().padLeft(2, '0');
+    final ampm = deadline.hour >= 12 ? 'PM' : 'AM';
+    final timeStr = '$hour:$minute $ampm';
+
+    return TaskItem(
+      id: 'api-task-$rawId',
+      rawId: rawId,
+      title: rawName,
+      time: timeStr,
+      priority: priority,
+      status: status,
+      description: details.isNotEmpty ? details : 'Store operation task assigned via Portal.',
+      branch: branchName,
+      branchLocation: branchName,
+      department: deptName,
+      category: deptName,
+      createdDate: createdDate,
+      targetExecutionDate: targetDate,
+      deadline: deadline,
+      submitterName: assignedTo,
+      assignedTo: assignedTo,
+      assignedBy: assignedBy,
+      executionLevel: executionLevel,
+      branchId: branchId,
+      branchCode: branchCode,
+      departmentId: departmentId,
+      syncStatus: SyncStatus.synced,
+    );
+  }
 
   TaskItem copyWith({
     String? id,
@@ -60,7 +207,12 @@ class TaskItem {
     String? department,
     DateTime? createdDate,
     DateTime? targetExecutionDate,
+    DateTime? deadline,
     String? submitterName,
+    String? assignedTo,
+    String? assignedBy,
+    String? executionLevel,
+    String? branchLocation,
     int? skuCount,
     bool? discrepancyFound,
     String? discrepancyDetails,
@@ -69,6 +221,12 @@ class TaskItem {
     List<String>? attachedFiles,
     DateTime? submittedAt,
     String? category,
+    SyncStatus? syncStatus,
+    int? rawId,
+    int? branchId,
+    String? branchCode,
+    int? departmentId,
+    List<Map<String, dynamic>>? assignments,
   }) {
     return TaskItem(
       id: id ?? this.id,
@@ -81,7 +239,12 @@ class TaskItem {
       department: department ?? this.department,
       createdDate: createdDate ?? this.createdDate,
       targetExecutionDate: targetExecutionDate ?? this.targetExecutionDate,
+      deadline: deadline ?? this.deadline,
       submitterName: submitterName ?? this.submitterName,
+      assignedTo: assignedTo ?? this.assignedTo,
+      assignedBy: assignedBy ?? this.assignedBy,
+      executionLevel: executionLevel ?? this.executionLevel,
+      branchLocation: branchLocation ?? this.branchLocation,
       skuCount: skuCount ?? this.skuCount,
       discrepancyFound: discrepancyFound ?? this.discrepancyFound,
       discrepancyDetails: discrepancyDetails ?? this.discrepancyDetails,
@@ -90,6 +253,12 @@ class TaskItem {
       attachedFiles: attachedFiles ?? List.from(this.attachedFiles),
       submittedAt: submittedAt ?? this.submittedAt,
       category: category ?? this.category,
+      syncStatus: syncStatus ?? this.syncStatus,
+      rawId: rawId ?? this.rawId,
+      branchId: branchId ?? this.branchId,
+      branchCode: branchCode ?? this.branchCode,
+      departmentId: departmentId ?? this.departmentId,
+      assignments: assignments ?? this.assignments,
     );
   }
 }

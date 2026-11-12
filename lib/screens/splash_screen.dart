@@ -1,12 +1,19 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../providers/app_state.dart';
+import '../services/app_logger.dart';
 import '../widgets/dayfresh_logo.dart';
 
 class SplashScreen extends StatefulWidget {
+  final AppState state;
   final VoidCallback onFinish;
 
-  const SplashScreen({super.key, required this.onFinish});
+  const SplashScreen({
+    super.key,
+    required this.state,
+    required this.onFinish,
+  });
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -17,8 +24,8 @@ class _SplashScreenState extends State<SplashScreen>
   late AnimationController _animController;
   late Animation<double> _fadeAnim;
   late Animation<double> _scaleAnim;
-  Timer? _navTimer;
   bool _navigated = false;
+  String _statusMessage = 'Loading Store Portal...';
 
   @override
   void initState() {
@@ -43,14 +50,41 @@ class _SplashScreenState extends State<SplashScreen>
 
     _animController.forward();
 
-    // Automatically navigate to LoginScreen after 2 seconds
-    _navTimer = Timer(const Duration(milliseconds: 2000), _proceedToLogin);
+    // Check if saved token exists and verify session
+    _checkTokenAndNavigate();
   }
 
-  void _proceedToLogin() {
+  Future<void> _checkTokenAndNavigate() async {
+    final startTime = DateTime.now();
+
+    try {
+      final bool hasSavedToken = await widget.state.checkAutoLogin();
+      if (mounted) {
+        setState(() {
+          _statusMessage = hasSavedToken
+              ? 'Session verified. Launching workspace...'
+              : 'Directing to Sign In...';
+        });
+      }
+      AppLogger.i('🔍 [SPLASH SCREEN] Checked saved session: hasSavedToken = $hasSavedToken');
+    } catch (e) {
+      AppLogger.w('⚠️ [SPLASH SCREEN] Error verifying session: $e');
+    }
+
+    // Ensure splash has a pleasant minimum display time for smooth branding animation
+    final elapsed = DateTime.now().difference(startTime);
+    const minDuration = Duration(milliseconds: 1600);
+    if (elapsed < minDuration) {
+      await Future.delayed(minDuration - elapsed);
+    }
+
+    if (!mounted) return;
+    _proceed();
+  }
+
+  void _proceed() {
     if (_navigated) return;
     _navigated = true;
-    _navTimer?.cancel();
     if (mounted) {
       widget.onFinish();
     }
@@ -58,7 +92,6 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   void dispose() {
-    _navTimer?.cancel();
     _animController.dispose();
     super.dispose();
   }
@@ -66,7 +99,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: _proceedToLogin, // Tap anywhere to skip instantly to Login
+      onTap: _proceed, // Tap anywhere to skip instantly
       behavior: HitTestBehavior.opaque,
       child: Scaffold(
         backgroundColor: const Color(0xFF0A3D21),
@@ -203,7 +236,8 @@ class _SplashScreenState extends State<SplashScreen>
                           const SizedBox(height: 16),
 
                           Text(
-                            'Loading Store Portal...',
+                            _statusMessage,
+                            textAlign: TextAlign.center,
                             style: GoogleFonts.plusJakartaSans(
                               color: Colors.white.withValues(alpha: 0.7),
                               fontSize: 12,

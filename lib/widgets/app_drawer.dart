@@ -2,7 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../models/user_model.dart';
 import '../providers/app_state.dart';
-import '../screens/submitted_tasks_screen.dart';
+import '../screens/staff/display_management_screen.dart';
+import '../screens/gm/gm_branch_monitoring_screen.dart';
+import '../screens/gm/gm_daily_reports_screen.dart';
+import '../screens/gm/gm_department_monitoring_screen.dart';
+import '../screens/gm/gm_performance_analytics_screen.dart';
+import '../screens/gm/gm_section_arrangement_screen.dart';
+import '../screens/gm/gm_section_registers_screen.dart';
+import '../screens/staff/registers_screen.dart';
+import '../screens/store_manager/staff_monitoring_screen.dart';
+import '../screens/staff/submitted_tasks_screen.dart';
 import '../theme/app_theme.dart';
 import 'dayfresh_logo.dart';
 
@@ -122,88 +131,331 @@ class AppDrawer extends StatelessWidget {
           Expanded(
             child: ListView(
               padding: const EdgeInsets.symmetric(vertical: 12),
-              children: [
-                _buildDrawerItem(
-                  icon: Icons.dashboard_rounded,
-                  title: 'Dashboard',
-                  onTap: () {
-                    Navigator.pop(context);
-                    onNavigate(0);
-                  },
-                ),
-                _buildDrawerItem(
-                  icon: Icons.assignment_rounded,
-                  title: 'Task Management',
-                  badge: '5 Pending',
-                  badgeColor: AppColors.priorityHighBg,
-                  badgeTextColor: AppColors.priorityHighText,
-                  onTap: () {
-                    Navigator.pop(context);
-                    onNavigate(1);
-                  },
-                ),
-                _buildDrawerItem(
-                  icon: Icons.task_alt_rounded,
-                  title: 'Submitted Tasks',
-                  badge: '${state?.submittedTasksCount ?? 7} Done',
-                  badgeColor: AppColors.statusCompletedBg,
-                  badgeTextColor: AppColors.statusCompletedText,
-                  onTap: () {
-                    Navigator.pop(context);
-                    if (state != null) {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => SubmittedTasksScreen(state: state!),
-                        ),
-                      );
-                    }
-                  },
-                ),
-                _buildDrawerItem(
-                  icon: Icons.fact_check_rounded,
-                  title: 'Store Checklist',
-                  onTap: () {
-                    Navigator.pop(context);
-                    onNavigate(2);
-                  },
-                ),
-                _buildDrawerItem(
-                  icon: Icons.storefront_rounded,
-                  title: 'Sections & Aisle View',
-                  onTap: () {
-                    Navigator.pop(context);
-                    onNavigate(3);
-                  },
-                ),
-                const Divider(height: 24, thickness: 1, indent: 20, endIndent: 20),
-                _buildDrawerItem(
-                  icon: Icons.qr_code_scanner_rounded,
-                  title: 'Barcode / SKU Scanner',
-                  onTap: () {
-                    Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('SKU Barcode Scanner activated')),
-                    );
-                  },
-                ),
-                _buildDrawerItem(
-                  icon: Icons.bar_chart_rounded,
-                  title: 'Analytics & Compliance',
-                  onTap: () {
-                    Navigator.pop(context);
-                    onNavigate(0);
-                  },
-                ),
-                _buildDrawerItem(
-                  icon: Icons.settings_outlined,
-                  title: 'Preferences & Store Setup',
-                  onTap: () {
-                    Navigator.pop(context);
-                    onNavigate(4);
-                  },
-                ),
-              ],
+              children: (state?.isGeneralManager == true)
+                  ? [
+                      _buildDrawerItem(
+                        icon: Icons.dashboard_rounded,
+                        title: 'GM Dashboard',
+                        onTap: () {
+                          Navigator.pop(context);
+                          onNavigate(0);
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.assignment_rounded,
+                        title: 'Tasks & Delegation',
+                        badge: '${state?.pendingTasksCount ?? 5} Pending',
+                        badgeColor: AppColors.priorityHighBg,
+                        badgeTextColor: AppColors.priorityHighText,
+                        onTap: () {
+                          Navigator.pop(context);
+                          onNavigate(1);
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.hub_rounded,
+                        title: 'Operations Hub',
+                        onTap: () {
+                          Navigator.pop(context);
+                          onNavigate(2);
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.storefront_rounded,
+                        title: 'Branch Monitoring',
+                        badge: '4 Branches',
+                        badgeColor: const Color(0xFFEFF6FF),
+                        badgeTextColor: const Color(0xFF1D4ED8),
+                        onTap: () {
+                          Navigator.pop(context);
+                          if (state != null) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => GmBranchMonitoringScreen(state: state!),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.category_rounded,
+                        title: 'Department Monitoring',
+                        badge: '9 Active',
+                        badgeColor: const Color(0xFFF0FDF4),
+                        badgeTextColor: const Color(0xFF16A34A),
+                        onTap: () {
+                          Navigator.pop(context);
+                          if (state != null) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => GmDepartmentMonitoringScreen(state: state!),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.folder_special_rounded,
+                        title: 'Daily Operations Reports',
+                        badge: 'Modules 1–7',
+                        badgeColor: const Color(0xFFFEF3C7),
+                        badgeTextColor: const Color(0xFFD97706),
+                        onTap: () {
+                          Navigator.pop(context);
+                          if (state != null) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => GmDailyReportsScreen(state: state!),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.photo_library_rounded,
+                        title: 'Section Displays (Module 8)',
+                        onTap: () {
+                          Navigator.pop(context);
+                          if (state != null) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => GmSectionArrangementScreen(state: state!),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.fact_check_rounded,
+                        title: 'Section Registers (Module 9)',
+                        badge: '9 Types',
+                        badgeColor: const Color(0xFFE0F2FE),
+                        badgeTextColor: const Color(0xFF0284C7),
+                        onTap: () {
+                          Navigator.pop(context);
+                          if (state != null) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => GmSectionRegistersScreen(state: state!),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.insights_rounded,
+                        title: 'Performance Analytics',
+                        onTap: () {
+                          Navigator.pop(context);
+                          if (state != null) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => GmPerformanceAnalyticsScreen(state: state!),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                      const Divider(height: 24, thickness: 1, indent: 20, endIndent: 20),
+                      _buildDrawerItem(
+                        icon: Icons.person_rounded,
+                        title: 'GM Profile & Scope',
+                        onTap: () {
+                          Navigator.pop(context);
+                          onNavigate(3);
+                        },
+                      ),
+                    ]
+                  : (state?.isStoreManager == true)
+                  ? [
+                      _buildDrawerItem(
+                        icon: Icons.storefront_rounded,
+                        title: 'SM Dashboard',
+                        onTap: () {
+                          Navigator.pop(context);
+                          onNavigate(0);
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.assignment_rounded,
+                        title: 'Tasks & Assignments',
+                        badge: '${state?.pendingTasksCount ?? 5} Pending',
+                        badgeColor: AppColors.priorityHighBg,
+                        badgeTextColor: AppColors.priorityHighText,
+                        onTap: () {
+                          Navigator.pop(context);
+                          onNavigate(1);
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.folder_special_rounded,
+                        title: 'Operations Reports Hub',
+                        onTap: () {
+                          Navigator.pop(context);
+                          onNavigate(2);
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.groups_rounded,
+                        title: 'Staff & Dept Monitoring',
+                        badge: '8 Active',
+                        badgeColor: const Color(0xFFEFF6FF),
+                        badgeTextColor: const Color(0xFF1D4ED8),
+                        onTap: () {
+                          Navigator.pop(context);
+                          if (state != null) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => StaffMonitoringScreen(state: state!),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.photo_library_rounded,
+                        title: 'Module 8: Section Displays',
+                        onTap: () {
+                          Navigator.pop(context);
+                          if (state != null) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => DisplayManagementScreen(state: state!),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.fact_check_rounded,
+                        title: 'Module 9: Section Registers',
+                        onTap: () {
+                          Navigator.pop(context);
+                          if (state != null) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => RegistersScreen(state: state!),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.task_alt_rounded,
+                        title: 'Submitted Tasks Review',
+                        onTap: () {
+                          Navigator.pop(context);
+                          if (state != null) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => SubmittedTasksScreen(state: state!),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                      const Divider(height: 24, thickness: 1, indent: 20, endIndent: 20),
+                      _buildDrawerItem(
+                        icon: Icons.settings_outlined,
+                        title: 'Profile & Settings',
+                        onTap: () {
+                          Navigator.pop(context);
+                          onNavigate(3);
+                        },
+                      ),
+                    ]
+                  : [
+                      _buildDrawerItem(
+                        icon: Icons.dashboard_rounded,
+                        title: 'Dashboard',
+                        onTap: () {
+                          Navigator.pop(context);
+                          onNavigate(0);
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.assignment_rounded,
+                        title: 'Task Management',
+                        badge: '${state?.pendingTasksCount ?? 0} Pending',
+                        badgeColor: AppColors.priorityHighBg,
+                        badgeTextColor: AppColors.priorityHighText,
+                        onTap: () {
+                          Navigator.pop(context);
+                          onNavigate(1);
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.task_alt_rounded,
+                        title: 'Submitted Tasks',
+                        badge: '${state?.submittedTasksCount ?? 0} Done',
+                        badgeColor: AppColors.statusCompletedBg,
+                        badgeTextColor: AppColors.statusCompletedText,
+                        onTap: () {
+                          Navigator.pop(context);
+                          if (state != null) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => SubmittedTasksScreen(state: state!),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.fact_check_rounded,
+                        title: 'Store Checklist',
+                        onTap: () {
+                          Navigator.pop(context);
+                          onNavigate(2);
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.storefront_rounded,
+                        title: 'Sections & Aisle View',
+                        onTap: () {
+                          Navigator.pop(context);
+                          onNavigate(3);
+                        },
+                      ),
+                      const Divider(height: 24, thickness: 1, indent: 20, endIndent: 20),
+                      _buildDrawerItem(
+                        icon: Icons.qr_code_scanner_rounded,
+                        title: 'Barcode / SKU Scanner',
+                        onTap: () {
+                          Navigator.pop(context);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('SKU Barcode Scanner activated')),
+                          );
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.bar_chart_rounded,
+                        title: 'Analytics & Compliance',
+                        onTap: () {
+                          Navigator.pop(context);
+                          onNavigate(0);
+                        },
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.settings_outlined,
+                        title: 'Preferences & Store Setup',
+                        onTap: () {
+                          Navigator.pop(context);
+                          onNavigate(4);
+                        },
+                      ),
+                    ],
             ),
           ),
           Container(

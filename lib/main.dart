@@ -51,6 +51,7 @@ class _DayFreshAppState extends State<DayFreshApp> {
                 child: _showSplash
                     ? SplashScreen(
                         key: const ValueKey('splash_screen'),
+                        state: _appState,
                         onFinish: () {
                           setState(() {
                             _showSplash = false;

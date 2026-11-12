@@ -1,13 +1,16 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
-import '../models/register_model.dart';
-import '../theme/app_theme.dart';
+import '../../models/register_model.dart';
+import '../../providers/app_state.dart';
+import '../../services/offline_sync_service.dart';
+import '../../theme/app_theme.dart';
 
 class DisplayManagementScreen extends StatefulWidget {
   final VoidCallback? onBack;
+  final AppState? state;
 
-  const DisplayManagementScreen({super.key, this.onBack});
+  const DisplayManagementScreen({super.key, this.onBack, this.state});
 
   @override
   State<DisplayManagementScreen> createState() => _DisplayManagementScreenState();
@@ -26,7 +29,8 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
     'Household & Personal Care',
   ];
 
-  late String _selectedDepartment;
+  final Set<String> _selectedDepartments = {'Fresh Produce'};
+  bool _isUploading = false;
   final TextEditingController _notesController = TextEditingController();
 
   final List<String> _photos = [
@@ -76,7 +80,6 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-    _selectedDepartment = _salesDepartments.first;
   }
 
   @override
@@ -86,11 +89,38 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
     super.dispose();
   }
 
-  void _submit() {
+  void _submit() async {
+    if (_isUploading) return;
+
+    if (_selectedDepartments.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select at least one department/section')),
+      );
+      return;
+    }
+
+    if (_photos.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please attach at least one section arrangement photo')),
+      );
+      return;
+    }
+
+    setState(() {
+      _isUploading = true;
+    });
+
+    await Future.delayed(const Duration(milliseconds: 400));
+    if (!mounted) return;
+
+    final submitter = widget.state?.currentUser.name ?? 'Juan Dela Cruz';
+    final deptSummary = _selectedDepartments.join(', ');
+
     final newSubmission = DisplayManagementUpdate(
       id: 'disp-${DateTime.now().millisecondsSinceEpoch}',
-      department: _selectedDepartment,
-      submissionDate: DateTime(2024, 5, 15, 9, 45),
+      department: deptSummary,
+      submissionDate: DateTime.now(),
+      submitterName: submitter,
       notes: _notesController.text.trim().isNotEmpty
           ? _notesController.text.trim()
           : 'FEFO display photo uploaded before 10:00 AM deadline.',
@@ -98,9 +128,21 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
       fileNames: List.from(_attachedDocs),
     );
 
+    widget.state?.markSectionArrangementSubmitted();
+    widget.state?.offlineService.enqueueSubmission(
+      type: OfflineItemType.sectionArrangement,
+      title: 'Section Display: $deptSummary',
+      submitter: submitter,
+      payload: {
+        'departments': _selectedDepartments.toList(),
+        'fileCount': _photos.length + _attachedDocs.length,
+      },
+    );
+
     setState(() {
       _history.insert(0, newSubmission);
       _notesController.clear();
+      _isUploading = false;
     });
 
     ScaffoldMessenger.of(context).showSnackBar(
@@ -291,32 +333,46 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
                       ),
                       const SizedBox(height: 12),
 
-                      // Sales Department Dropdown
-                      _buildFieldLabel('Department (Sales Departments)'),
-                      DropdownButtonFormField<String>(
-                        isExpanded: true,
-                        initialValue: _selectedDepartment,
-                        decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                        ),
-                        items: _salesDepartments
-                            .map((d) => DropdownMenuItem(
-                                  value: d,
-                                  child: Text(
-                                    d,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ))
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) setState(() => _selectedDepartment = v);
-                        },
+                      // Sales Department Multi-Select Chips
+                      _buildFieldLabel('Department / Section (Select one or more)'),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: _salesDepartments.map((dept) {
+                          final isSelected = _selectedDepartments.contains(dept);
+                          return FilterChip(
+                            label: Text(
+                              dept,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                color: isSelected ? Colors.white : AppColors.textDark,
+                              ),
+                            ),
+                            selected: isSelected,
+                            selectedColor: AppColors.primaryGreen,
+                            backgroundColor: Colors.white,
+                            checkmarkColor: Colors.white,
+                            side: BorderSide(
+                              color: isSelected ? AppColors.primaryGreen : const Color(0xFFCBD5E1),
+                            ),
+                            onSelected: (selected) {
+                              setState(() {
+                                if (selected) {
+                                  _selectedDepartments.add(dept);
+                                } else {
+                                  if (_selectedDepartments.length > 1) {
+                                    _selectedDepartments.remove(dept);
+                                  }
+                                }
+                              });
+                            },
+                          );
+                        }).toList(),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
 
-                      // Submitter Name (Auto-filled)
+                      // Submitter Name (Auto-filled from auth)
                       _buildFieldLabel('Submitter Name'),
                       Container(
                         width: double.infinity,
@@ -327,7 +383,7 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
                           border: Border.all(color: const Color(0xFFCBD5E1)),
                         ),
                         child: Text(
-                          'Juan Dela Cruz (Store Manager)',
+                          '${widget.state?.currentUser.name ?? 'Juan Dela Cruz'} (${widget.state?.currentUser.role ?? 'Store Operations Lead'})',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -383,27 +439,52 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
                       ),
                       const SizedBox(height: 10),
 
-                      // Preview Photos
+                      // Preview Photos with Remove Buttons
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         child: Row(
-                          children: _photos.map((url) {
-                            return Container(
-                              width: 72,
-                              height: 72,
-                              margin: const EdgeInsets.only(right: 8),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: const Color(0xFFE2E8F0)),
-                                image: DecorationImage(image: NetworkImage(url), fit: BoxFit.cover),
-                              ),
+                          children: _photos.asMap().entries.map((entry) {
+                            final idx = entry.key;
+                            final url = entry.value;
+                            return Stack(
+                              children: [
+                                Container(
+                                  width: 72,
+                                  height: 72,
+                                  margin: const EdgeInsets.only(right: 10, top: 4),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                                    image: DecorationImage(image: NetworkImage(url), fit: BoxFit.cover),
+                                  ),
+                                ),
+                                Positioned(
+                                  top: 0,
+                                  right: 6,
+                                  child: GestureDetector(
+                                    onTap: () {
+                                      setState(() {
+                                        _photos.removeAt(idx);
+                                      });
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.all(2),
+                                      decoration: const BoxDecoration(
+                                        color: Colors.red,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(Icons.close_rounded, size: 12, color: Colors.white),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             );
                           }).toList(),
                         ),
                       ),
                       const SizedBox(height: 8),
 
-                      // Preview Files
+                      // Preview Files with Delete
                       ..._attachedDocs.map(
                         (f) => Padding(
                           padding: const EdgeInsets.only(bottom: 4),
@@ -411,14 +492,25 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
                             children: [
                               const Icon(Icons.insert_drive_file_rounded, size: 16, color: AppColors.primaryGreen),
                               const SizedBox(width: 6),
-                              Text(f, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                              Expanded(
+                                child: Text(f, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline_rounded, size: 16, color: Colors.red),
+                                tooltip: 'Remove file',
+                                onPressed: () {
+                                  setState(() {
+                                    _attachedDocs.remove(f);
+                                  });
+                                },
+                              ),
                             ],
                           ),
                         ),
                       ),
                       const SizedBox(height: 16),
 
-                      // Submit Button
+                      // Submit Button with Loading State
                       SizedBox(
                         width: double.infinity,
                         height: 48,
@@ -428,14 +520,20 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
                             foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           ),
-                          onPressed: _submit,
-                          child: Text(
-                            'Submit Display Update',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
+                          onPressed: _isUploading ? null : _submit,
+                          child: _isUploading
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                )
+                              : Text(
+                                  'Submit Display Update',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
                         ),
                       ),
                     ],

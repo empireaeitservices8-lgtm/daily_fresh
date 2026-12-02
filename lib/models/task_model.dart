@@ -93,9 +93,9 @@ class TaskItem {
     this.assignments,
   })  : assignedTo = assignedTo ?? submitterName,
         department = department ?? category,
-        createdDate = createdDate ?? DateTime(2024, 5, 14, 9, 0),
-        targetExecutionDate = targetExecutionDate ?? DateTime(2024, 5, 15, 18, 0),
-        deadline = deadline ?? (targetExecutionDate ?? DateTime(2024, 5, 15, 18, 0)).add(const Duration(hours: 2)),
+        createdDate = createdDate ?? DateTime.now().subtract(const Duration(days: 1)),
+        targetExecutionDate = targetExecutionDate ?? DateTime.now(),
+        deadline = deadline ?? (targetExecutionDate ?? DateTime.now()).add(const Duration(hours: 2)),
         photoUrls = photoUrls ?? [],
         attachedFiles = attachedFiles ?? [];
 

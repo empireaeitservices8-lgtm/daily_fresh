@@ -36,6 +36,8 @@ class APIEndPoints {
   static const String overdueTasks = "/tasks/?status=overdue";
   static String taskDetails(dynamic id) => "/tasks/${id.toString().replaceAll('api-task-', '').replaceAll('task-', '')}/";
   static String submitTask(dynamic id) => "/tasks/${id.toString().replaceAll('api-task-', '').replaceAll('task-', '')}/submit/";
+  static String staffTaskSubmission(dynamic id) =>
+      "/staff/task-submission/${id.toString().replaceAll('api-task-', '').replaceAll('task-', '').replaceAll('sub-', '')}/";
   static String deleteTask(dynamic id) => "/tasks/${id.toString().replaceAll('api-task-', '').replaceAll('task-', '')}/";
 
   //checklists

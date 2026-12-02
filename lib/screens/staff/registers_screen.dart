@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../../models/register_model.dart';
@@ -42,15 +43,15 @@ class _RegistersScreenState extends State<RegistersScreen>
   final List<RegisterSubmission> _submissions = [
     RegisterSubmission(
       id: 'reg-1',
-      submissionDate: DateTime(2024, 5, 15, 9, 15),
+      submissionDate: DateTime.now().subtract(const Duration(minutes: 45)),
       department: 'Sales and Operations',
       selectedRegisterIds: ['wastage', 'fefo'],
       notes: 'Recorded 4 damaged fruit packs in wastage and rotated dairy milk.',
-      fileNames: ['Daily_Wastage_Log_15May.xlsx', 'Chilled_FEFO_Tracker.docx'],
+      fileNames: ['Daily_Wastage_Log.xlsx', 'Chilled_FEFO_Tracker.docx'],
     ),
     RegisterSubmission(
       id: 'reg-2',
-      submissionDate: DateTime(2024, 5, 15, 8, 30),
+      submissionDate: DateTime.now().subtract(const Duration(hours: 1, minutes: 30)),
       department: 'Inventory & Warehouse',
       selectedRegisterIds: ['inward', 'prod_pack'],
       notes: 'Morning supplier shipment received: 45 crates verified against PO.',
@@ -58,7 +59,7 @@ class _RegistersScreenState extends State<RegistersScreen>
     ),
     RegisterSubmission(
       id: 'reg-3',
-      submissionDate: DateTime(2024, 5, 14, 17, 45),
+      submissionDate: DateTime.now().subtract(const Duration(days: 1)),
       department: 'Customer Relations (CRM)',
       selectedRegisterIds: ['complaint'],
       notes: 'Customer query regarding missing price tag on organic tea resolved.',
@@ -146,18 +147,44 @@ class _RegistersScreenState extends State<RegistersScreen>
     _tabController.animateTo(1);
   }
 
-  void _addFileMock() {
-    setState(() {
-      _attachedFiles.add('Register_Upload_${DateTime.now().minute}.xlsx');
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Spreadsheet file attached successfully')),
-    );
+  Future<void> _addFileMock() async {
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['xlsx', 'xls', 'csv', 'pdf', 'docx'],
+      );
+      if (files.isNotEmpty && mounted) {
+        final fileName = files.first.name;
+        setState(() {
+          _attachedFiles.add(fileName);
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Attached file: $fileName'),
+            backgroundColor: AppColors.primaryGreen,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        final isMissingPlugin = e.toString().contains('MissingPluginException');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isMissingPlugin
+                  ? 'File picker requires a full app restart (flutter run).'
+                  : 'Could not access file picker: $e',
+            ),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final submissionDateStr = DateFormat('MMMM d, y hh:mm a').format(DateTime(2024, 5, 15, 9, 50));
+    final submissionDateStr = DateFormat('MMMM d, y hh:mm a').format(DateTime.now());
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,

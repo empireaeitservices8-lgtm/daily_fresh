@@ -611,7 +611,7 @@ class _SmHubScreenState extends State<SmHubScreen> with SingleTickerProviderStat
           _buildQuickActionPill(
             icon: Icons.photo_library_rounded,
             title: 'Section Displays',
-            subtitle: 'Mod 8 â€¢ 10:00 AM',
+            subtitle: 'Mod 8 • 10:00 AM',
             color: const Color(0xFF16A34A),
             bgColor: const Color(0xFFDCFCE7),
             onTap: () {

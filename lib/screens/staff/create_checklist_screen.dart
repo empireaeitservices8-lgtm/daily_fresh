@@ -43,7 +43,8 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
     _operationDate = DateTime.now();
 
     // Auto-detect staff department or default to Store
-    final userDept = widget.initialDepartment ?? widget.state.currentUser.department;
+    final userDept =
+        widget.initialDepartment ?? widget.state.currentUser.department;
     if (DepartmentChecklistTemplates.departments.contains(userDept)) {
       _selectedDepartment = userDept;
     } else {
@@ -51,7 +52,8 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
     }
 
     _titleController = TextEditingController(
-      text: DepartmentChecklistTemplates.getDefaultReportNameForDepartment(_selectedDepartment),
+      text: DepartmentChecklistTemplates.getDefaultReportNameForDepartment(
+          _selectedDepartment),
     );
     _detailsController = TextEditingController();
 
@@ -60,7 +62,8 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
 
   void _loadCheckpointsForDepartment(String dept) {
     setState(() {
-      _checkpoints = DepartmentChecklistTemplates.getSopCheckpointsForDepartment(dept);
+      _checkpoints =
+          DepartmentChecklistTemplates.getSopCheckpointsForDepartment(dept);
     });
   }
 
@@ -103,10 +106,12 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
       context: context,
       builder: (ctx) {
         return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Text(
             'Add Custom Checkpoint',
-            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700, fontSize: 16),
+            style: GoogleFonts.plusJakartaSans(
+                fontWeight: FontWeight.w700, fontSize: 16),
           ),
           content: TextField(
             controller: checkpointController,
@@ -114,7 +119,8 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
             decoration: InputDecoration(
               labelText: 'Inspection Task / SOP Check',
               hintText: 'e.g. Hand sanitizers refilled at entrance',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
             ),
           ),
           actions: [
@@ -126,7 +132,8 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primaryGreen,
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8)),
               ),
               onPressed: () {
                 final text = checkpointController.text.trim();
@@ -164,7 +171,8 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
 
   void _attachMockDocument(String extension) {
     setState(() {
-      _attachedFiles.add('Handover_Report_${DateFormat('ddMM').format(_operationDate)}.$extension');
+      _attachedFiles.add(
+          'Handover_Report_${DateFormat('ddMM').format(_operationDate)}.$extension');
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -193,7 +201,8 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
       if (unanswered.isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Please complete all checkpoints (${unanswered.length} remaining)'),
+            content: Text(
+                'Please complete all checkpoints (${unanswered.length} remaining)'),
             backgroundColor: const Color(0xFFDC2626),
           ),
         );
@@ -259,11 +268,13 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
           'submitter': user.username,
           'status': submitNow ? 'completed' : 'pending',
           'details': _detailsController.text.trim(),
-          'checkpoints': _checkpoints.map((c) => {
-            'title': c.title,
-            'answer': c.answer?.name ?? 'pending',
-            'note': c.note ?? '',
-          }).toList(),
+          'checkpoints': _checkpoints
+              .map((c) => {
+                    'title': c.title,
+                    'answer': c.answer?.name ?? 'pending',
+                    'note': c.note ?? '',
+                  })
+              .toList(),
         },
       );
     } catch (_) {}
@@ -297,12 +308,15 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
   @override
   Widget build(BuildContext context) {
     final user = widget.state.currentUser;
-    final submissionDateStr = DateFormat('MMMM d, yyyy â€¢ hh:mm a').format(_submissionDate);
+    final submissionDateStr =
+        DateFormat('MMMM d, yyyy â€¢ hh:mm a').format(_submissionDate);
     final operationDateStr = DateFormat('MMMM d, yyyy').format(_operationDate);
 
     final answeredCount = _checkpoints.where((c) => c.answer != null).length;
-    final passedCount = _checkpoints.where((c) => c.answer == ChecklistAnswer.yes).length;
-    final issuesCount = _checkpoints.where((c) => c.answer == ChecklistAnswer.no).length;
+    final passedCount =
+        _checkpoints.where((c) => c.answer == ChecklistAnswer.yes).length;
+    final issuesCount =
+        _checkpoints.where((c) => c.answer == ChecklistAnswer.no).length;
 
     final roleLabel = widget.state.isGeneralManager
         ? 'General Manager'
@@ -316,7 +330,8 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
         backgroundColor: AppColors.primaryGreen,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 24),
+          icon: const Icon(Icons.arrow_back_rounded,
+              color: Colors.white, size: 24),
           onPressed: () => Navigator.pop(context),
         ),
         title: Column(
@@ -376,7 +391,8 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
                           color: AppColors.primaryGreen.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(6),
@@ -407,10 +423,13 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                   TextField(
                     controller: _titleController,
                     decoration: InputDecoration(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 12),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10)),
                       suffixIcon: PopupMenuButton<String>(
-                        icon: const Icon(Icons.arrow_drop_down_rounded, color: AppColors.primaryGreen),
+                        icon: const Icon(Icons.arrow_drop_down_rounded,
+                            color: AppColors.primaryGreen),
                         tooltip: 'Select Predefined EOD Report',
                         onSelected: (val) {
                           setState(() {
@@ -455,15 +474,19 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                       if (val != null) {
                         setState(() {
                           _selectedDepartment = val;
-                          _titleController.text = DepartmentChecklistTemplates.getDefaultReportNameForDepartment(val);
+                          _titleController.text = DepartmentChecklistTemplates
+                              .getDefaultReportNameForDepartment(val);
                         });
                         _loadCheckpointsForDepartment(val);
                       }
                     },
                     decoration: InputDecoration(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                      prefixIcon: const Icon(Icons.category_rounded, size: 20, color: AppColors.primaryGreen),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 12),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10)),
+                      prefixIcon: const Icon(Icons.category_rounded,
+                          size: 20, color: AppColors.primaryGreen),
                     ),
                   ),
                   const Divider(height: 24, color: Color(0xFFF1F5F9)),
@@ -503,7 +526,8 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.calendar_today_rounded, size: 18, color: AppColors.primaryGreen),
+                          const Icon(Icons.calendar_today_rounded,
+                              size: 18, color: AppColors.primaryGreen),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Column(
@@ -529,14 +553,18 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                             ),
                           ),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
                               color: AppColors.primaryGreen,
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: const Text(
                               'Change',
-                              style: TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w700),
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700),
                             ),
                           ),
                         ],
@@ -603,26 +631,34 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
                             color: const Color(0xFFDCFCE7),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
                             '$passedCount Yes',
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF16A34A)),
+                            style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF16A34A)),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
                             color: const Color(0xFFFEE2E2),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
                             '$issuesCount No',
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFDC2626)),
+                            style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFFDC2626)),
                           ),
                         ),
                       ],
@@ -644,10 +680,13 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                     child: OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 12),
-                        side: const BorderSide(color: AppColors.primaryGreen, width: 1.2),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        side: const BorderSide(
+                            color: AppColors.primaryGreen, width: 1.2),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
                       ),
-                      icon: const Icon(Icons.add_task_rounded, size: 18, color: AppColors.primaryGreen),
+                      icon: const Icon(Icons.add_task_rounded,
+                          size: 18, color: AppColors.primaryGreen),
                       label: Text(
                         'Add Custom Checkpoint',
                         style: GoogleFonts.plusJakartaSans(
@@ -704,10 +743,12 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                     controller: _detailsController,
                     maxLines: 3,
                     decoration: InputDecoration(
-                      hintText: 'e.g. Completed chiller temperature log. 2 damaged milk cartons returned to vendor...',
+                      hintText:
+                          'e.g. Completed chiller temperature log. 2 damaged milk cartons returned to vendor...',
                       hintStyle: const TextStyle(fontSize: 12.5),
                       contentPadding: const EdgeInsets.all(12),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10)),
                     ),
                   ),
                 ],
@@ -747,7 +788,10 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                       ),
                       Text(
                         '${_attachedFiles.length} file(s)',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textMuted),
+                        style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textMuted),
                       ),
                     ],
                   ),
@@ -767,10 +811,14 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 10),
                             side: const BorderSide(color: Color(0xFFCBD5E1)),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
                           ),
-                          icon: const Icon(Icons.camera_alt_rounded, size: 16, color: AppColors.primaryGreen),
-                          label: const Text('Add Photo', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                          icon: const Icon(Icons.camera_alt_rounded,
+                              size: 16, color: AppColors.primaryGreen),
+                          label: const Text('Add Photo',
+                              style: TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.w600)),
                           onPressed: _attachMockPhoto,
                         ),
                       ),
@@ -780,10 +828,14 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 10),
                             side: const BorderSide(color: Color(0xFFCBD5E1)),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
                           ),
-                          icon: const Icon(Icons.table_chart_rounded, size: 16, color: Color(0xFF0284C7)),
-                          label: const Text('.xlsx Excel', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                          icon: const Icon(Icons.table_chart_rounded,
+                              size: 16, color: Color(0xFF0284C7)),
+                          label: const Text('.xlsx Excel',
+                              style: TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.w600)),
                           onPressed: () => _attachMockDocument('xlsx'),
                         ),
                       ),
@@ -793,10 +845,14 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 10),
                             side: const BorderSide(color: Color(0xFFCBD5E1)),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
                           ),
-                          icon: const Icon(Icons.description_rounded, size: 16, color: Color(0xFFD97706)),
-                          label: const Text('.docx Log', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                          icon: const Icon(Icons.description_rounded,
+                              size: 16, color: Color(0xFFD97706)),
+                          label: const Text('.docx Log',
+                              style: TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.w600)),
                           onPressed: () => _attachMockDocument('docx'),
                         ),
                       ),
@@ -809,7 +865,8 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                       runSpacing: 8,
                       children: _attachedFiles.map((file) {
                         return Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
                           decoration: BoxDecoration(
                             color: const Color(0xFFF1F5F9),
                             borderRadius: BorderRadius.circular(8),
@@ -819,16 +876,23 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
-                                file.endsWith('.jpg') ? Icons.image_rounded : Icons.insert_drive_file_rounded,
+                                file.endsWith('.jpg')
+                                    ? Icons.image_rounded
+                                    : Icons.insert_drive_file_rounded,
                                 size: 15,
                                 color: AppColors.primaryGreen,
                               ),
                               const SizedBox(width: 6),
-                              Text(file, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                              Text(file,
+                                  style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600)),
                               const SizedBox(width: 6),
                               GestureDetector(
-                                onTap: () => setState(() => _attachedFiles.remove(file)),
-                                child: const Icon(Icons.close_rounded, size: 14, color: Color(0xFF64748B)),
+                                onTap: () =>
+                                    setState(() => _attachedFiles.remove(file)),
+                                child: const Icon(Icons.close_rounded,
+                                    size: 14, color: Color(0xFF64748B)),
                               ),
                             ],
                           ),
@@ -852,7 +916,8 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.info_outline_rounded, color: Color(0xFFD97706), size: 20),
+                  const Icon(Icons.info_outline_rounded,
+                      color: Color(0xFFD97706), size: 20),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -876,10 +941,14 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                   child: OutlinedButton(
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 14),
-                      side: const BorderSide(color: Color(0xFF94A3B8), width: 1.2),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      side: const BorderSide(
+                          color: Color(0xFF94A3B8), width: 1.2),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
                     ),
-                    onPressed: _isSubmitting ? null : () => _handleSave(submitNow: false),
+                    onPressed: _isSubmitting
+                        ? null
+                        : () => _handleSave(submitNow: false),
                     child: Text(
                       'Save as Pending',
                       style: GoogleFonts.plusJakartaSans(
@@ -898,15 +967,19 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       backgroundColor: AppColors.primaryGreen,
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
                       elevation: 1,
                     ),
-                    onPressed: _isSubmitting ? null : () => _handleSave(submitNow: true),
+                    onPressed: _isSubmitting
+                        ? null
+                        : () => _handleSave(submitNow: true),
                     child: _isSubmitting
                         ? const SizedBox(
                             width: 20,
                             height: 20,
-                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                            child: CircularProgressIndicator(
+                                color: Colors.white, strokeWidth: 2),
                           )
                         : Text(
                             'Submit EOD Checklist',
@@ -979,7 +1052,9 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                 decoration: BoxDecoration(
                   color: item.answer == ChecklistAnswer.yes
                       ? const Color(0xFFDCFCE7)
-                      : (item.answer == ChecklistAnswer.no ? const Color(0xFFFEE2E2) : const Color(0xFFF1F5F9)),
+                      : (item.answer == ChecklistAnswer.no
+                          ? const Color(0xFFFEE2E2)
+                          : const Color(0xFFF1F5F9)),
                   shape: BoxShape.circle,
                 ),
                 child: Text(
@@ -989,7 +1064,9 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                     fontWeight: FontWeight.w700,
                     color: item.answer == ChecklistAnswer.yes
                         ? const Color(0xFF16A34A)
-                        : (item.answer == ChecklistAnswer.no ? const Color(0xFFDC2626) : const Color(0xFF64748B)),
+                        : (item.answer == ChecklistAnswer.no
+                            ? const Color(0xFFDC2626)
+                            : const Color(0xFF64748B)),
                   ),
                 ),
               ),
@@ -1057,8 +1134,10 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
               decoration: InputDecoration(
                 hintText: 'Describe issue or discrepancy found...',
                 hintStyle: const TextStyle(fontSize: 11.5),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
               ),
               onChanged: (val) => item.note = val,
             ),

@@ -1,5 +1,8 @@
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import '../../models/task_model.dart';
 import '../../providers/app_state.dart';
@@ -25,36 +28,32 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
   late TextEditingController _discrepancyDetailsController;
   late TextEditingController _actionsTakenController;
   late TextEditingController _notesController;
-  String _discrepancyValue = 'Yes';
+  String _discrepancyValue = 'No';
   bool _isSubmitting = false;
   late List<String> _photos;
-  final List<String> _attachedDocuments = [
-    'Audit_Report_May15.xlsx',
-    'Discrepancy_Log.docx',
-  ];
+  final List<String> _attachedDocuments = [];
+  final ImagePicker _imagePicker = ImagePicker();
 
   @override
   void initState() {
     super.initState();
     _skuCountController = TextEditingController(
-      text: widget.task.skuCount != null ? '${widget.task.skuCount}' : '250',
+      text: widget.task.skuCount != null ? '${widget.task.skuCount}' : '',
     );
-    _discrepancyValue = (widget.task.discrepancyFound ?? true) ? 'Yes' : 'No';
+    _discrepancyValue = (widget.task.discrepancyFound == true) ? 'Yes' : 'No';
     _discrepancyDetailsController = TextEditingController(
-      text: widget.task.discrepancyDetails ?? '5 items with quantity mismatch',
+      text: widget.task.discrepancyDetails ?? '',
     );
     _actionsTakenController = TextEditingController(
-      text: widget.task.actionsTaken ?? 'Corrected quantities and informed team',
+      text: widget.task.actionsTaken ?? '',
     );
     _notesController = TextEditingController(
-      text: 'Routine audit completed. Minor barcode alignment issues flagged in aisle 3.',
+      text: '',
     );
-    _photos = widget.task.photoUrls.isNotEmpty
-        ? List.from(widget.task.photoUrls)
-        : [
-            'https://images.unsplash.com/photo-1578916171728-46686eac8d58?w=500&auto=format&fit=crop&q=60',
-            'https://images.unsplash.com/photo-1542838132-92c53300491e?w=500&auto=format&fit=crop&q=60',
-          ];
+    _photos = List<String>.from(widget.task.photoUrls);
+    if (widget.task.attachedFiles.isNotEmpty) {
+      _attachedDocuments.addAll(widget.task.attachedFiles);
+    }
   }
 
   @override
@@ -64,6 +63,85 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
     _actionsTakenController.dispose();
     _notesController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickImage(ImageSource source) async {
+    try {
+      final XFile? photo = await _imagePicker.pickImage(
+        source: source,
+        imageQuality: 85,
+        maxWidth: 1920,
+        maxHeight: 1080,
+      );
+      if (photo != null) {
+        setState(() {
+          _photos.add(photo.path);
+        });
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                source == ImageSource.camera
+                    ? 'Photo captured successfully!'
+                    : 'Photo attached successfully!',
+              ),
+              backgroundColor: AppColors.primaryGreen,
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        final isMissingPlugin = e.toString().contains('MissingPluginException');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isMissingPlugin
+                  ? 'Camera requires a full app restart. Please stop the app and run flutter run again.'
+                  : 'Could not access camera/gallery: $e',
+            ),
+            backgroundColor: const Color(0xFFDC2626),
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _pickDocument({List<String>? extensions, String? typeLabel}) async {
+    try {
+      final files = await FilePicker.pickFiles(
+        type: extensions != null ? FileType.custom : FileType.any,
+        allowedExtensions: extensions,
+      );
+      if (files.isNotEmpty && mounted) {
+        final fileName = files.first.name;
+        setState(() {
+          _attachedDocuments.add(fileName);
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Attached ${typeLabel ?? "document"}: $fileName'),
+            backgroundColor: AppColors.primaryGreen,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        final isMissingPlugin = e.toString().contains('MissingPluginException');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isMissingPlugin
+                  ? 'File picker requires a full app restart. Please run flutter run again.'
+                  : 'Could not access file: $e',
+            ),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
+    }
   }
 
   void _addFileModal() {
@@ -92,11 +170,25 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
               ListTile(
                 leading: const Icon(Icons.camera_alt_rounded, color: AppColors.primaryGreen),
                 title: const Text('Capture Image'),
+                subtitle: const Text(
+                  'Take a photo using device camera',
+                  style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                ),
                 onTap: () {
                   Navigator.pop(ctx);
-                  setState(() {
-                    _photos.add('https://images.unsplash.com/photo-1583258292688-d0213dc5a3a8?w=500&auto=format&fit=crop&q=60');
-                  });
+                  _pickImage(ImageSource.camera);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_rounded, color: Color(0xFF2563EB)),
+                title: const Text('Choose from Gallery'),
+                subtitle: const Text(
+                  'Select an existing photo from device',
+                  style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickImage(ImageSource.gallery);
                 },
               ),
               ListTile(
@@ -104,12 +196,7 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
                 title: const Text('Attach Excel Spreadsheet (.xlsx)'),
                 onTap: () {
                   Navigator.pop(ctx);
-                  setState(() {
-                    _attachedDocuments.add('Stock_Discrepancy_Sheet_${DateTime.now().minute}.xlsx');
-                  });
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Excel spreadsheet attached successfully')),
-                  );
+                  _pickDocument(extensions: ['xlsx', 'xls', 'csv'], typeLabel: 'Excel spreadsheet');
                 },
               ),
               ListTile(
@@ -117,12 +204,7 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
                 title: const Text('Attach Word Document (.docx)'),
                 onTap: () {
                   Navigator.pop(ctx);
-                  setState(() {
-                    _attachedDocuments.add('Audit_Explanation_${DateTime.now().minute}.docx');
-                  });
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Word document attached successfully')),
-                  );
+                  _pickDocument(extensions: ['docx', 'doc', 'pdf'], typeLabel: 'Word document');
                 },
               ),
             ],
@@ -153,23 +235,22 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
     final isDiscrepancy = _discrepancyValue == 'Yes';
     widget.task.submitterName = widget.state.currentUser.name;
 
-    final String submitDetails = _notesController.text.trim().isNotEmpty
-        ? _notesController.text.trim()
-        : (_actionsTakenController.text.trim().isNotEmpty
-            ? _actionsTakenController.text.trim()
-            : 'Task completed successfully. All items organized and labeled.');
+    final String challengesNotes = _discrepancyDetailsController.text.trim();
+    final String actionsTaken = _actionsTakenController.text.trim().isNotEmpty
+        ? _actionsTakenController.text.trim()
+        : 'Task completed successfully. All items organized and labeled.';
 
-    final List<String> submitFiles = _photos.isNotEmpty
-        ? List<String>.from(_photos)
-        : ['/media/task1_photo1.jpg', '/media/task1_photo2.jpg'];
+    final List<String> submitFiles = List<String>.from(_photos);
 
     await widget.state.submitTask(
       taskId: widget.task.id,
       skuCount: sku,
+      skuCountChecked: sku,
       discrepancyFound: isDiscrepancy,
-      discrepancyDetails: _discrepancyDetailsController.text.trim(),
-      actionsTaken: submitDetails,
-      details: submitDetails,
+      discrepancyDetails: challengesNotes,
+      challengesNotes: challengesNotes,
+      actionsTaken: actionsTaken,
+      details: actionsTaken,
       photos: submitFiles,
       files: submitFiles,
     );
@@ -193,7 +274,7 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime(2024, 5, 15, 9, 45);
+    final now = DateTime.now();
     final formattedTime = DateFormat('MMMM d, y hh:mm a').format(now);
 
     return Scaffold(
@@ -508,95 +589,129 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
             ),
             const SizedBox(height: 8),
 
-            // Image Thumbnails with delete option
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: _photos.asMap().entries.map((entry) {
-                  final index = entry.key;
-                  final url = entry.value;
-                  return Stack(
-                    children: [
-                      Container(
-                        width: 76,
-                        height: 76,
-                        margin: const EdgeInsets.only(right: 10, top: 4),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                          image: DecorationImage(image: NetworkImage(url), fit: BoxFit.cover),
-                        ),
-                      ),
-                      Positioned(
-                        top: 0,
-                        right: 6,
-                        child: GestureDetector(
-                          onTap: () {
-                            setState(() {
-                              _photos.removeAt(index);
-                            });
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.all(3),
-                            decoration: const BoxDecoration(
-                              color: Color(0xFFEF4444),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(Icons.close_rounded, size: 12, color: Colors.white),
-                          ),
-                        ),
-                      ),
-                    ],
-                  );
-                }).toList(),
-              ),
-            ),
-            const SizedBox(height: 10),
-
-            // Attached Documents (Excel & Word) with delete option
-            ..._attachedDocuments.map((doc) {
-              final isExcel = doc.endsWith('.xlsx') || doc.endsWith('.xls');
-              return Container(
-                margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            // Image & File Attachments
+            if (_photos.isEmpty && _attachedDocuments.isEmpty) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
                 decoration: BoxDecoration(
-                  color: isExcel ? const Color(0xFFF0FDF4) : const Color(0xFFF0F9FF),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: isExcel ? const Color(0xFFBBF7D0) : const Color(0xFFBAE6FD),
-                  ),
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
                 child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(
-                      isExcel ? Icons.table_chart_rounded : Icons.description_rounded,
-                      color: isExcel ? const Color(0xFF16A34A) : const Color(0xFF0284C7),
-                      size: 18,
-                    ),
+                    const Icon(Icons.attach_file_rounded, size: 18, color: AppColors.textLight),
                     const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        doc,
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textDark,
-                        ),
+                    Text(
+                      'No files attached yet. Tap "Add File" to upload proof.',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        color: AppColors.textMuted,
                       ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFEF4444), size: 18),
-                      tooltip: 'Remove attachment',
-                      onPressed: () {
-                        setState(() {
-                          _attachedDocuments.remove(doc);
-                        });
-                      },
                     ),
                   ],
                 ),
-              );
-            }),
+              ),
+            ] else ...[
+              // Image Thumbnails with delete option
+              if (_photos.isNotEmpty)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: _photos.asMap().entries.map((entry) {
+                      final index = entry.key;
+                      final url = entry.value;
+                      return Stack(
+                        children: [
+                          Container(
+                            width: 76,
+                            height: 76,
+                            margin: const EdgeInsets.only(right: 10, top: 4),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                              image: DecorationImage(
+                                image: (url.startsWith('http://') || url.startsWith('https://'))
+                                    ? NetworkImage(url) as ImageProvider
+                                    : FileImage(File(url)),
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            top: 0,
+                            right: 6,
+                            child: GestureDetector(
+                              onTap: () {
+                                setState(() {
+                                  _photos.removeAt(index);
+                                });
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFEF4444),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(Icons.close_rounded, size: 12, color: Colors.white),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    }).toList(),
+                  ),
+                ),
+              if (_photos.isNotEmpty && _attachedDocuments.isNotEmpty)
+                const SizedBox(height: 10),
+
+              // Attached Documents (Excel & Word) with delete option
+              ..._attachedDocuments.map((doc) {
+                final isExcel = doc.endsWith('.xlsx') || doc.endsWith('.xls');
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: isExcel ? const Color(0xFFF0FDF4) : const Color(0xFFF0F9FF),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: isExcel ? const Color(0xFFBBF7D0) : const Color(0xFFBAE6FD),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        isExcel ? Icons.table_chart_rounded : Icons.description_rounded,
+                        color: isExcel ? const Color(0xFF16A34A) : const Color(0xFF0284C7),
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          doc,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textDark,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFEF4444), size: 18),
+                        tooltip: 'Remove attachment',
+                        onPressed: () {
+                          setState(() {
+                            _attachedDocuments.remove(doc);
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ],
             const SizedBox(height: 24),
 
             // Submit Button

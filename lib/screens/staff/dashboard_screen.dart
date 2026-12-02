@@ -451,7 +451,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Arrears: ${state.arrearsCount} reports  â€¢  ${state.overdueTasksCount} overdue task  â€¢  10:00 AM cutoff active',
+                      'Arrears: ${state.arrearsCount} reports  •  ${state.overdueTasksCount} overdue task  •  10:00 AM cutoff active',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,

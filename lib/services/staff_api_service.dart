@@ -733,38 +733,66 @@ class LiveStaffApiService implements StaffApiService {
 
   @override
   Future<bool> submitTask({required String taskId, required Map<String, dynamic> data}) async {
-    final cleanId = taskId.replaceAll('api-task-', '').replaceAll('task-', '');
+    final cleanId = taskId.replaceAll('api-task-', '').replaceAll('task-', '').replaceAll('sub-', '');
 
-    final String details = (data['details'] ??
+    final int skuCountChecked = data['sku_count_checked'] is int
+        ? data['sku_count_checked'] as int
+        : (data['sku_count'] is int
+            ? data['sku_count'] as int
+            : int.tryParse(data['sku_count_checked']?.toString() ?? data['sku_count']?.toString() ?? '0') ?? 0);
+
+    final bool discrepancyFound = data['discrepancy_found'] is bool
+        ? data['discrepancy_found'] as bool
+        : (data['discrepancy_found']?.toString().toLowerCase() == 'true' ||
+            data['discrepancy_found']?.toString().toLowerCase() == 'yes');
+
+    final String challengesNotes = (data['challenges_notes'] ??
+            data['discrepancy_details'] ??
+            data['discrepancyDetails'] ??
+            '')
+        .toString();
+
+    final String actionsTaken = (data['actions_taken'] ??
             data['actionsTaken'] ??
-            data['actions_taken'] ??
+            data['details'] ??
             data['notes'] ??
             'Task completed successfully. All items organized and labeled.')
         .toString();
 
+    // Module A Task Submission API: POST /api/v1/staff/task-submission/{id}/
+    final payload = <String, dynamic>{
+      'sku_count_checked': skuCountChecked,
+      'discrepancy_found': discrepancyFound,
+      'challenges_notes': challengesNotes,
+      'actions_taken': actionsTaken,
+    };
+
+    AppLogger.i('📤 [TASK SUBMISSION] Calling POST ${APIEndPoints.staffTaskSubmission(cleanId)}');
+    final res = await _post(APIEndPoints.staffTaskSubmission(cleanId), payload);
+    if (res != null) {
+      AppLogger.i('✅ [TASK SUBMISSION SUCCESS] Task #$cleanId submitted successfully: $res');
+      return true;
+    }
+
+    // Fallback to legacy endpoint if /staff/task-submission/ is unavailable
     List<String> files = [];
     if (data['files'] is List && (data['files'] as List).isNotEmpty) {
       files = List<String>.from((data['files'] as List).map((f) => f.toString()));
     } else if (data['photos'] is List && (data['photos'] as List).isNotEmpty) {
       files = List<String>.from((data['photos'] as List).map((f) => f.toString()));
-    } else {
-      files = [
-        '/media/task1_photo1.jpg',
-        '/media/task1_photo2.jpg',
-      ];
     }
 
-    final payload = <String, dynamic>{
-      'details': details,
-      'files': files,
-      if (data.containsKey('sku_count')) 'sku_count': data['sku_count'],
-      if (data.containsKey('discrepancy_found')) 'discrepancy_found': data['discrepancy_found'],
-      if (data.containsKey('discrepancy_details')) 'discrepancy_details': data['discrepancy_details'],
+    final legacyPayload = <String, dynamic>{
+      'details': actionsTaken,
+      if (files.isNotEmpty) 'files': files,
+      'sku_count': skuCountChecked,
+      'discrepancy_found': discrepancyFound,
+      'discrepancy_details': challengesNotes,
       'status': 'completed',
     };
 
-    final res = await _post(APIEndPoints.submitTask(cleanId), payload);
-    return res != null;
+    final legacyRes = await _post(APIEndPoints.submitTask(cleanId), legacyPayload);
+    return legacyRes != null;
   }
 
   @override

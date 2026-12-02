@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
-import '../../models/user_model.dart';
 import '../../models/operations_model.dart';
 import '../../providers/app_state.dart';
 import '../../theme/app_theme.dart';
@@ -350,9 +349,7 @@ class _GmTaskCreationScreenState extends State<GmTaskCreationScreen> {
               ],
             ),
             onSelected: (val) {
-              if (val == 'switch_staff') {
-                widget.state.switchUserRole(UserRole.staff);
-              } else if (val == 'logout') {
+              if (val == 'logout') {
                 widget.state.logout();
               }
             },
@@ -377,16 +374,6 @@ class _GmTaskCreationScreenState extends State<GmTaskCreationScreen> {
                 ),
               ),
               const PopupMenuDivider(),
-              const PopupMenuItem(
-                value: 'switch_staff',
-                child: Row(
-                  children: [
-                    Icon(Icons.swap_horiz_rounded, size: 18, color: AppColors.primaryGreen),
-                    SizedBox(width: 8),
-                    Text('Switch to Staff Interface'),
-                  ],
-                ),
-              ),
               const PopupMenuItem(
                 value: 'logout',
                 child: Row(

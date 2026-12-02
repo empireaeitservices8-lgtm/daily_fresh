@@ -47,7 +47,7 @@ class AppState extends ChangeNotifier {
   bool _sectionArrangementSubmittedToday = false;
   bool _sectionRegistersUploadedToday = false;
 
-  DateTime _selectedDate = DateTime(2024, 5, 15);
+  DateTime _selectedDate = DateTime.now();
   int _currentNavIndex = 0;
   int _unreadNotifications = 3;
   String _taskSearchQuery = '';
@@ -170,17 +170,14 @@ class AppState extends ChangeNotifier {
       time: '09:45 AM',
       priority: TaskPriority.high,
       status: TaskStatus.submitted,
-      submittedAt: DateTime(2024, 5, 15, 9, 45),
+      submittedAt: DateTime.now().subtract(const Duration(hours: 3)),
       description:
           'Verify and record the current stock levels for all categories and ensure accuracy.',
       skuCount: 250,
-      discrepancyFound: true,
-      discrepancyDetails: '5 items with quantity mismatch',
-      actionsTaken: 'Corrected quantities and informed team',
-      photoUrls: [
-        'https://images.unsplash.com/photo-1578916171728-46686eac8d58?w=500&auto=format&fit=crop&q=60',
-        'https://images.unsplash.com/photo-1542838132-92c53300491e?w=500&auto=format&fit=crop&q=60',
-      ],
+      discrepancyFound: false,
+      discrepancyDetails: '',
+      actionsTaken: 'Completed regular stock verification check',
+      photoUrls: const [],
     ),
     TaskItem(
       id: 'sub-2',
@@ -188,12 +185,13 @@ class AppState extends ChangeNotifier {
       time: '11:30 AM',
       priority: TaskPriority.high,
       status: TaskStatus.submitted,
-      submittedAt: DateTime(2024, 5, 15, 11, 30),
+      submittedAt: DateTime.now().subtract(const Duration(hours: 2, minutes: 30)),
       description:
           'Check products nearing expiry date within 7 days and move to clearance.',
       skuCount: 42,
       discrepancyFound: false,
       actionsTaken: 'Yellow tags affixed and logged in ERP',
+      photoUrls: const [],
     ),
     TaskItem(
       id: 'sub-3',
@@ -201,12 +199,13 @@ class AppState extends ChangeNotifier {
       time: '01:15 PM',
       priority: TaskPriority.medium,
       status: TaskStatus.submitted,
-      submittedAt: DateTime(2024, 5, 15, 13, 15),
+      submittedAt: DateTime.now().subtract(const Duration(hours: 2)),
       description:
           'Realign promotional snack aisle end-caps according to planogram.',
       skuCount: 120,
       discrepancyFound: false,
       actionsTaken: 'Shelves wiped and header banners updated',
+      photoUrls: const [],
     ),
     TaskItem(
       id: 'sub-4',
@@ -214,13 +213,14 @@ class AppState extends ChangeNotifier {
       time: '02:45 PM',
       priority: TaskPriority.medium,
       status: TaskStatus.submitted,
-      submittedAt: DateTime(2024, 5, 15, 14, 45),
+      submittedAt: DateTime.now().subtract(const Duration(hours: 1, minutes: 30)),
       description:
           'First Expire First Out routine on Dairy and Chilled Beverages.',
       skuCount: 190,
-      discrepancyFound: true,
-      discrepancyDetails: '3 milk cartons expired tomorrow placed at rear',
+      discrepancyFound: false,
+      discrepancyDetails: '',
       actionsTaken: 'Fronted short-dated cartons and notified floor staff',
+      photoUrls: const [],
     ),
     TaskItem(
       id: 'sub-5',
@@ -228,11 +228,12 @@ class AppState extends ChangeNotifier {
       time: '04:30 PM',
       priority: TaskPriority.low,
       status: TaskStatus.submitted,
-      submittedAt: DateTime(2024, 5, 15, 16, 30),
+      submittedAt: DateTime.now().subtract(const Duration(hours: 1)),
       description: 'Review afternoon sales report against daily target.',
       skuCount: 340,
       discrepancyFound: false,
       actionsTaken: 'Report printed and submitted to floor head',
+      photoUrls: const [],
     ),
     TaskItem(
       id: 'sub-6',
@@ -240,11 +241,12 @@ class AppState extends ChangeNotifier {
       time: '05:00 PM',
       priority: TaskPriority.low,
       status: TaskStatus.submitted,
-      submittedAt: DateTime(2024, 5, 15, 17, 0),
+      submittedAt: DateTime.now().subtract(const Duration(minutes: 45)),
       description: 'Customer loyalty program signup numbers consolidation.',
       skuCount: 45,
       discrepancyFound: false,
       actionsTaken: 'Registered 45 loyalty members in CRM portal',
+      photoUrls: const [],
     ),
     TaskItem(
       id: 'sub-7',
@@ -252,11 +254,12 @@ class AppState extends ChangeNotifier {
       time: '08:15 AM',
       priority: TaskPriority.high,
       status: TaskStatus.submitted,
-      submittedAt: DateTime(2024, 5, 15, 8, 15),
+      submittedAt: DateTime.now().subtract(const Duration(minutes: 15)),
       description: 'Freezer and chiller unit temperature validation log.',
       skuCount: 16,
       discrepancyFound: false,
       actionsTaken: 'Logged temperatures: Chiller 2.8°C, Freezer -19.2°C',
+      photoUrls: const [],
     ),
   ];
 
@@ -1560,22 +1563,29 @@ class AppState extends ChangeNotifier {
   Future<bool> submitTask({
     required String taskId,
     int? skuCount,
+    int? skuCountChecked,
     bool? discrepancyFound,
     String? discrepancyDetails,
+    String? challengesNotes,
     String? actionsTaken,
     String? details,
     List<String>? photos,
     List<String>? files,
   }) async {
-    final cleanId = taskId.replaceAll('api-task-', '').replaceAll('task-', '');
+    final cleanId = taskId.replaceAll('api-task-', '').replaceAll('task-', '').replaceAll('sub-', '');
     final index = _tasks.indexWhere((t) =>
         t.id == taskId || (t.rawId != null && t.rawId.toString() == cleanId));
     TaskItem? task = index != -1 ? _tasks[index] : null;
 
-    final String submitDetails = (details != null && details.trim().isNotEmpty)
-        ? details.trim()
-        : ((actionsTaken != null && actionsTaken.trim().isNotEmpty)
-            ? actionsTaken.trim()
+    final int countChecked = skuCountChecked ?? skuCount ?? 0;
+    final bool isDiscrepancy = discrepancyFound ?? false;
+    final String notes = (challengesNotes != null && challengesNotes.trim().isNotEmpty)
+        ? challengesNotes.trim()
+        : (discrepancyDetails ?? '');
+    final String actions = (actionsTaken != null && actionsTaken.trim().isNotEmpty)
+        ? actionsTaken.trim()
+        : ((details != null && details.trim().isNotEmpty)
+            ? details.trim()
             : 'Task completed successfully. All items organized and labeled.');
 
     final List<String> submitFiles = (files != null && files.isNotEmpty)
@@ -1587,10 +1597,10 @@ class AppState extends ChangeNotifier {
     final now = DateTime.now();
     if (task != null) {
       task.status = TaskStatus.submitted;
-      if (skuCount != null) task.skuCount = skuCount;
-      if (discrepancyFound != null) task.discrepancyFound = discrepancyFound;
-      task.discrepancyDetails = discrepancyDetails;
-      task.actionsTaken = submitDetails;
+      task.skuCount = countChecked;
+      task.discrepancyFound = isDiscrepancy;
+      task.discrepancyDetails = notes;
+      task.actionsTaken = actions;
       task.photoUrls = List.from(submitFiles);
       task.submittedAt = now;
       task.time = DateFormat('hh:mm a').format(now);
@@ -1606,10 +1616,10 @@ class AppState extends ChangeNotifier {
         description: 'Store operations task',
         branch: currentUser.storeBranch,
         department: currentUser.department,
-        skuCount: skuCount ?? 0,
-        discrepancyFound: discrepancyFound ?? false,
-        discrepancyDetails: discrepancyDetails,
-        actionsTaken: submitDetails,
+        skuCount: countChecked,
+        discrepancyFound: isDiscrepancy,
+        discrepancyDetails: notes,
+        actionsTaken: actions,
         photoUrls: List.from(submitFiles),
         submittedAt: now,
         submitterName: currentUser.name,
@@ -1619,14 +1629,16 @@ class AppState extends ChangeNotifier {
 
     notifyListeners();
 
-    // Exact payload matching POST /tasks/:id/submit/
+    // Module A Payload matching POST /api/v1/staff/task-submission/{id}/
     final payload = <String, dynamic>{
-      'details': submitDetails,
+      'sku_count_checked': countChecked,
+      'sku_count': countChecked,
+      'discrepancy_found': isDiscrepancy,
+      'challenges_notes': notes,
+      'discrepancy_details': notes,
+      'actions_taken': actions,
+      'details': actions,
       'files': submitFiles,
-      if (skuCount != null) 'sku_count': skuCount,
-      if (discrepancyFound != null) 'discrepancy_found': discrepancyFound,
-      if (discrepancyDetails != null) 'discrepancy_details': discrepancyDetails,
-      'actions_taken': submitDetails,
       'status': 'completed',
     };
 

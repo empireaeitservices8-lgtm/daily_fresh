@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../../models/checklist_model.dart';
@@ -18,7 +18,7 @@ class ChecklistSuccessScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final submissionDate = item.submittedAt ?? DateTime(2024, 5, 15, 21, 28);
+    final submissionDate = item.submittedAt ?? DateTime.now();
     final dateStr = DateFormat('MMMM d, y hh:mm a').format(submissionDate);
 
     return Scaffold(

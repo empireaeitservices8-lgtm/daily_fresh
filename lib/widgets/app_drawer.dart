@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../models/user_model.dart';
 import '../providers/app_state.dart';
 import '../screens/staff/display_management_screen.dart';
 import '../screens/gm/gm_branch_monitoring_screen.dart';
@@ -91,34 +90,6 @@ class AppDrawer extends StatelessWidget {
                               fontSize: 11,
                             ),
                             overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 5,
-                            runSpacing: 4,
-                            children: [
-                              _buildRoleBadge(
-                                context,
-                                'Staff',
-                                UserRole.staff,
-                                (state?.currentUser.userRole ?? UserRole.staff) == UserRole.staff,
-                                const Color(0xFF16A34A),
-                              ),
-                              _buildRoleBadge(
-                                context,
-                                'SM (Store)',
-                                UserRole.storeManager,
-                                state?.currentUser.userRole == UserRole.storeManager,
-                                const Color(0xFF2563EB),
-                              ),
-                              _buildRoleBadge(
-                                context,
-                                'GM (HQ)',
-                                UserRole.generalManager,
-                                state?.currentUser.userRole == UserRole.generalManager,
-                                const Color(0xFFD97706),
-                              ),
-                            ],
                           ),
                         ],
                       ),
@@ -543,42 +514,6 @@ class AppDrawer extends StatelessWidget {
             )
           : const Icon(Icons.chevron_right_rounded, color: AppColors.textLight, size: 20),
       onTap: onTap,
-    );
-  }
-
-  Widget _buildRoleBadge(
-    BuildContext context,
-    String label,
-    UserRole role,
-    bool isSelected,
-    Color activeColor,
-  ) {
-    return InkWell(
-      onTap: () {
-        Navigator.pop(context);
-        state?.switchUserRole(role);
-      },
-      borderRadius: BorderRadius.circular(6),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3.5),
-        decoration: BoxDecoration(
-          color: isSelected ? activeColor : Colors.white.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(
-            color: isSelected ? Colors.white70 : Colors.white24,
-            width: 1,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 10,
-            color: Colors.white,
-            fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
-          ),
-        ),
-      ),
     );
   }
 }

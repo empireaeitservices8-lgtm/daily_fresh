@@ -1,5 +1,7 @@
-﻿import 'package:flutter/material.dart';
+import 'dart:io';
+import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import '../../models/checklist_model.dart';
 import '../../services/offline_sync_service.dart';
@@ -22,13 +24,10 @@ class SubmitChecklistScreen extends StatefulWidget {
 
 class _SubmitChecklistScreenState extends State<SubmitChecklistScreen> {
   late ChecklistItem _item;
-  DateTime _operationDate = DateTime(2024, 5, 15);
+  DateTime _operationDate = DateTime.now();
   bool _isSubmitting = false;
-  final List<String> _photos = [
-    'https://images.unsplash.com/photo-1578916171728-46686eac8d58?w=500&auto=format&fit=crop&q=60',
-    'https://images.unsplash.com/photo-1542838132-92c53300491e?w=500&auto=format&fit=crop&q=60',
-    'https://images.unsplash.com/photo-1583258292688-d0213dc5a3a8?w=500&auto=format&fit=crop&q=60',
-  ];
+  final List<String> _photos = [];
+  final ImagePicker _picker = ImagePicker();
 
   @override
   void initState() {
@@ -146,23 +145,65 @@ class _SubmitChecklistScreenState extends State<SubmitChecklistScreen> {
     );
   }
 
-  void _addPhotoMock() {
-    setState(() {
-      _photos.add(
-        'https://images.unsplash.com/photo-1588964895597-cfccd6e2dbf9?w=500&auto=format&fit=crop&q=60',
-      );
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Photo attached successfully'),
-        duration: Duration(seconds: 1),
+  Future<void> _pickChecklistPhoto(ImageSource source) async {
+    try {
+      final photo = await _picker.pickImage(source: source, imageQuality: 85);
+      if (photo != null && mounted) {
+        setState(() => _photos.add(photo.path));
+      }
+    } catch (e) {
+      if (mounted) {
+        final isMissingPlugin = e.toString().contains('MissingPluginException');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isMissingPlugin
+                  ? 'Camera requires a full app restart. Please stop the app and run flutter run again.'
+                  : 'Could not access image: $e',
+            ),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
+    }
+  }
+
+  void _addPhotoOption() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt_rounded, color: AppColors.primaryGreen),
+              title: const Text('Capture with Camera'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickChecklistPhoto(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_rounded, color: Color(0xFF2563EB)),
+              title: const Text('Choose from Gallery'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickChecklistPhoto(ImageSource.gallery);
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final submissionDateStr = DateFormat('MMMM d, y hh:mm a').format(DateTime(2024, 5, 15, 21, 28));
+    final submissionDateStr = DateFormat('MMMM d, y hh:mm a').format(DateTime.now());
     final opDateStr = DateFormat('MMMM d, y').format(_operationDate);
 
     return Scaffold(
@@ -415,7 +456,9 @@ class _SubmitChecklistScreenState extends State<SubmitChecklistScreen> {
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(color: const Color(0xFFE2E8F0)),
                             image: DecorationImage(
-                              image: NetworkImage(url),
+                              image: (url.startsWith('http://') || url.startsWith('https://'))
+                                  ? NetworkImage(url) as ImageProvider
+                                  : FileImage(File(url)),
                               fit: BoxFit.cover,
                             ),
                           ),
@@ -443,7 +486,7 @@ class _SubmitChecklistScreenState extends State<SubmitChecklistScreen> {
                     );
                   }),
                   InkWell(
-                    onTap: _addPhotoMock,
+                    onTap: _addPhotoOption,
                     borderRadius: BorderRadius.circular(10),
                     child: Container(
                       width: 80,

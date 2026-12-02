@@ -1,5 +1,8 @@
-﻿import 'package:flutter/material.dart';
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import '../../models/register_model.dart';
 import '../../providers/app_state.dart';
@@ -33,29 +36,26 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
   bool _isUploading = false;
   final TextEditingController _notesController = TextEditingController();
 
-  final List<String> _photos = [
-    'https://images.unsplash.com/photo-1542838132-92c53300491e?w=500&auto=format&fit=crop&q=60',
-    'https://images.unsplash.com/photo-1578916171728-46686eac8d58?w=500&auto=format&fit=crop&q=60',
-  ];
-
-  final List<String> _attachedDocs = ['FEFO_Arrangement_Aisle2.xlsx'];
+  final List<String> _photos = [];
+  final List<String> _attachedDocs = [];
+  final ImagePicker _picker = ImagePicker();
 
   final List<DisplayManagementUpdate> _history = [
     DisplayManagementUpdate(
       id: 'disp-1',
       department: 'Fresh Produce',
-      submissionDate: DateTime(2024, 5, 15, 9, 30),
+      submissionDate: DateTime.now().subtract(const Duration(minutes: 30)),
       notes: 'Morning fresh produce misting and front gondola display done.',
-      fileUrls: ['https://images.unsplash.com/photo-1542838132-92c53300491e?w=500&auto=format&fit=crop&q=60'],
-      fileNames: ['Produce_Morning_Gondola.jpg'],
+      fileUrls: const [],
+      fileNames: const ['Produce_Morning_Gondola.jpg'],
     ),
     DisplayManagementUpdate(
       id: 'disp-2',
       department: 'Dairy & Chilled Foods',
-      submissionDate: DateTime(2024, 5, 15, 9, 50),
+      submissionDate: DateTime.now().subtract(const Duration(minutes: 10)),
       notes: 'Milk bottles fronted and older stock aligned to FEFO rule.',
-      fileUrls: ['https://images.unsplash.com/photo-1578916171728-46686eac8d58?w=500&auto=format&fit=crop&q=60'],
-      fileNames: ['Dairy_FEFO_Check.jpg', 'FEFO_Chiller_Report.xlsx'],
+      fileUrls: const [],
+      fileNames: const ['Dairy_FEFO_Check.jpg', 'FEFO_Chiller_Report.xlsx'],
     ),
   ];
 
@@ -63,16 +63,16 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
     DisplayManagementUpdate(
       id: 'disp-ar-1',
       department: 'Fresh Bakery',
-      submissionDate: DateTime(2024, 5, 15, 10, 30),
+      submissionDate: DateTime.now().subtract(const Duration(days: 1)),
       isArears: true,
-      notes: 'Missed 10:00 AM cutoff due to morning oven restocking rush.',
+      notes: 'Missed daily submission for yesterday.',
     ),
     DisplayManagementUpdate(
       id: 'disp-ar-2',
       department: 'Dry Grocery & Beverages',
-      submissionDate: DateTime(2024, 5, 15, 11, 0),
+      submissionDate: DateTime.now().subtract(const Duration(days: 2)),
       isArears: true,
-      notes: 'Gondola planogram setup delayed.',
+      notes: 'Gondola planogram setup pending from previous shift.',
     ),
   ];
 
@@ -113,17 +113,24 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
     await Future.delayed(const Duration(milliseconds: 400));
     if (!mounted) return;
 
+    final now = DateTime.now();
+    final cutoff = DateTime(now.year, now.month, now.day, 10, 0);
+    final bool isArears = now.isAfter(cutoff);
+
     final submitter = widget.state?.currentUser.name ?? 'Juan Dela Cruz';
     final deptSummary = _selectedDepartments.join(', ');
 
     final newSubmission = DisplayManagementUpdate(
-      id: 'disp-${DateTime.now().millisecondsSinceEpoch}',
+      id: 'disp-${now.millisecondsSinceEpoch}',
       department: deptSummary,
-      submissionDate: DateTime.now(),
+      submissionDate: now,
       submitterName: submitter,
+      isArears: isArears,
       notes: _notesController.text.trim().isNotEmpty
           ? _notesController.text.trim()
-          : 'FEFO display photo uploaded before 10:00 AM deadline.',
+          : (isArears
+              ? 'Submitted after 10:00 AM cutoff. Moved to Arrears.'
+              : 'FEFO display photo uploaded on-time before 10:00 AM deadline.'),
       fileUrls: List.from(_photos),
       fileNames: List.from(_attachedDocs),
     );
@@ -136,21 +143,96 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
       payload: {
         'departments': _selectedDepartments.toList(),
         'fileCount': _photos.length + _attachedDocs.length,
+        'isArears': isArears,
+        'submissionTime': now.toIso8601String(),
       },
     );
 
     setState(() {
-      _history.insert(0, newSubmission);
+      if (isArears) {
+        _arearsList.insert(0, newSubmission);
+      } else {
+        _history.insert(0, newSubmission);
+      }
       _notesController.clear();
       _isUploading = false;
     });
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Display & FEFO photos submitted successfully (Before 10:00 AM)'),
-        backgroundColor: Color(0xFF16A34A),
-      ),
-    );
+    if (isArears) {
+      _tabController.animateTo(1);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('10:00 AM cutoff passed: Display update moved to Arrears (Requires Admin Approval)'),
+          backgroundColor: Color(0xFFDC2626),
+          duration: Duration(seconds: 4),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Display & FEFO photos submitted successfully (Before 10:00 AM)'),
+          backgroundColor: Color(0xFF16A34A),
+        ),
+      );
+    }
+  }
+
+  Future<void> _pickDisplayPhoto(ImageSource source) async {
+    try {
+      final photo = await _picker.pickImage(source: source, imageQuality: 85);
+      if (photo != null && mounted) {
+        setState(() => _photos.add(photo.path));
+      }
+    } catch (e) {
+      if (mounted) {
+        final isMissingPlugin = e.toString().contains('MissingPluginException');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isMissingPlugin
+                  ? 'Camera requires a full app restart. Please stop the app and run flutter run again.'
+                  : 'Could not access image: $e',
+            ),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _pickSheet() async {
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['xlsx', 'xls', 'csv', 'docx', 'pdf'],
+      );
+      if (files.isNotEmpty && mounted) {
+        final fileName = files.first.name;
+        setState(() {
+          _attachedDocs.add(fileName);
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Attached sheet: $fileName'),
+            backgroundColor: AppColors.primaryGreen,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        final isMissingPlugin = e.toString().contains('MissingPluginException');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isMissingPlugin
+                  ? 'File picker requires a full app restart (flutter run).'
+                  : 'Could not attach sheet: $e',
+            ),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
+    }
   }
 
   void _requestAdminApproval(DisplayManagementUpdate item) {
@@ -162,7 +244,7 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
           style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
         ),
         content: Text(
-          'This display update for ${item.department} missed the 10:00 AM deadline and is in Arears. Would you like to send an approval request to Store Admin to unlock submission?',
+          'This display update for ${item.department} is in Arears. Would you like to send an approval request to Store Admin to unlock submission?',
           style: GoogleFonts.plusJakartaSans(fontSize: 13, height: 1.4),
         ),
         actions: [
@@ -193,7 +275,11 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
 
   @override
   Widget build(BuildContext context) {
-    final submissionDateStr = DateFormat('MMMM d, y hh:mm a').format(DateTime(2024, 5, 15, 9, 45));
+    final now = DateTime.now();
+    final cutoffTime = DateTime(now.year, now.month, now.day, 10, 0);
+    final isAfterCutoff = now.isAfter(cutoffTime);
+    final dateStr = DateFormat('MMMM d, y').format(now);
+    final deadlineStr = '$dateStr 10:00 AM';
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
@@ -242,37 +328,47 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 10:00 AM Rule Alert Banner
+                // Everyday 10:00 AM Cutoff Rule Alert Banner
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF3C7),
+                    color: isAfterCutoff ? const Color(0xFFFEF2F2) : const Color(0xFFFEF3C7),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFFDE68A)),
+                    border: Border.all(
+                      color: isAfterCutoff ? const Color(0xFFFECACA) : const Color(0xFFFDE68A),
+                    ),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.alarm_on_rounded, color: Color(0xFFB45309), size: 22),
+                      Icon(
+                        isAfterCutoff ? Icons.warning_amber_rounded : Icons.alarm_on_rounded,
+                        color: isAfterCutoff ? const Color(0xFFDC2626) : const Color(0xFFB45309),
+                        size: 22,
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Strict 10:00 AM Cutoff Rule',
+                              isAfterCutoff
+                                  ? 'Daily 10:00 AM Cutoff Elapsed (Arrears Active)'
+                                  : 'Strict Everyday 10:00 AM Cutoff Rule',
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
-                                color: const Color(0xFF92400E),
+                                color: isAfterCutoff ? const Color(0xFF991B1B) : const Color(0xFF92400E),
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Must take photos of your displays and FEFO arrangements and upload them by 10:00 AM every day. After 10:00 AM, the task moves to Arears and requires Admin approval.',
+                              isAfterCutoff
+                                  ? 'Displays must be uploaded by 10:00 AM everyday. The 10:00 AM deadline has passed, so this task will move to Arrears and require Admin approval.'
+                                  : 'Must take photos of your displays and FEFO arrangements and upload them by 10:00 AM everyday. After 10:00 AM, the task moves to Arrears and requires Admin approval.',
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 11.5,
-                                color: const Color(0xFF78350F),
+                                color: isAfterCutoff ? const Color(0xFF7F1D1D) : const Color(0xFF78350F),
                                 height: 1.35,
                               ),
                             ),
@@ -312,25 +408,77 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
                       ),
                       const SizedBox(height: 12),
 
-                      // Submission Date (Non-editable timestamp)
+                      // Submission Date (Everyday 10:00 AM Cutoff & Current Status)
                       _buildFieldLabel('Submission Date (Non-editable)'),
                       Container(
                         width: double.infinity,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
+                          color: isAfterCutoff ? const Color(0xFFFEF2F2) : const Color(0xFFF8FAFC),
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFFCBD5E1)),
-                        ),
-                        child: Text(
-                          submissionDateStr,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.primaryGreen,
+                          border: Border.all(
+                            color: isAfterCutoff ? const Color(0xFFFCA5A5) : const Color(0xFFCBD5E1),
                           ),
                         ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.access_time_rounded,
+                                  size: 16,
+                                  color: isAfterCutoff ? const Color(0xFFDC2626) : AppColors.primaryGreen,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  deadlineStr,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: isAfterCutoff ? const Color(0xFF991B1B) : AppColors.primaryGreen,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: isAfterCutoff ? const Color(0xFFFEE2E2) : const Color(0xFFDCFCE7),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: isAfterCutoff ? const Color(0xFFF87171) : const Color(0xFF86EFAC),
+                                ),
+                              ),
+                              child: Text(
+                                isAfterCutoff ? 'Arrears' : 'On-Time',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: isAfterCutoff ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
+                      if (isAfterCutoff) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            const Icon(Icons.info_outline_rounded, size: 14, color: Color(0xFFDC2626)),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Cutoff 10:00 AM elapsed. Submission moves to Arrears.',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: const Color(0xFFDC2626),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 12),
 
                       // Sales Department Multi-Select Chips
@@ -420,20 +568,43 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                             ),
                             onPressed: () {
-                              setState(() {
-                                _photos.add('https://images.unsplash.com/photo-1583258292688-d0213dc5a3a8?w=500&auto=format&fit=crop&q=60');
-                              });
+                              showModalBottomSheet(
+                                context: context,
+                                backgroundColor: Colors.white,
+                                shape: const RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                                ),
+                                builder: (ctx) => SafeArea(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      ListTile(
+                                        leading: const Icon(Icons.camera_alt_rounded, color: AppColors.primaryGreen),
+                                        title: const Text('Capture with Camera'),
+                                        onTap: () {
+                                          Navigator.pop(ctx);
+                                          _pickDisplayPhoto(ImageSource.camera);
+                                        },
+                                      ),
+                                      ListTile(
+                                        leading: const Icon(Icons.photo_library_rounded, color: Color(0xFF2563EB)),
+                                        title: const Text('Choose from Gallery'),
+                                        onTap: () {
+                                          Navigator.pop(ctx);
+                                          _pickDisplayPhoto(ImageSource.gallery);
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
                             },
                           ),
                           const SizedBox(width: 8),
                           OutlinedButton.icon(
                             icon: const Icon(Icons.table_chart_rounded, size: 16),
                             label: const Text('Attach Sheet'),
-                            onPressed: () {
-                              setState(() {
-                                _attachedDocs.add('Planogram_Layout_${DateTime.now().minute}.xlsx');
-                              });
-                            },
+                            onPressed: _pickSheet,
                           ),
                         ],
                       ),
@@ -455,7 +626,12 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(8),
                                     border: Border.all(color: const Color(0xFFE2E8F0)),
-                                    image: DecorationImage(image: NetworkImage(url), fit: BoxFit.cover),
+                                    image: DecorationImage(
+                                      image: (url.startsWith('http://') || url.startsWith('https://'))
+                                          ? NetworkImage(url) as ImageProvider
+                                          : FileImage(File(url)),
+                                      fit: BoxFit.cover,
+                                    ),
                                   ),
                                 ),
                                 Positioned(
@@ -516,7 +692,7 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
                         height: 48,
                         child: ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primaryGreen,
+                            backgroundColor: isAfterCutoff ? const Color(0xFFDC2626) : AppColors.primaryGreen,
                             foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           ),
@@ -528,7 +704,9 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
                                   child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                                 )
                               : Text(
-                                  'Submit Display Update',
+                                  isAfterCutoff
+                                      ? 'Submit to Arrears (Past 10:00 AM)'
+                                      : 'Submit Display Photos (Before 10:00 AM)',
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 14.5,
                                     fontWeight: FontWeight.w700,
@@ -613,7 +791,7 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      ar.notes ?? 'No display photos recorded before 10:00 AM cutoff.',
+                      ar.notes ?? 'No display photos recorded for this department.',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12.5,
                         color: AppColors.textMuted,
@@ -624,7 +802,7 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Deadline: 10:00 AM',
+                          'Status: Requires Approval',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,

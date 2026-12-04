@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
-import '../../models/operations_model.dart';
 import '../../providers/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/gm_theme.dart';
@@ -26,8 +25,9 @@ class _GmTaskCreationScreenState extends State<GmTaskCreationScreen> {
 
   late String _selectedBranch;
   late String _selectedDepartment;
-  String _executionLevel = 'Mid-Level'; // 'High-Level', 'Mid-Level', or 'Lower-Level'
-  String _assignedTo = 'Maria Santos (Produce Manager)';
+  String _executionLevel = 'Mid-Level'; // 'Mid-Level' (SM/DM) or 'Lower-Level' (Staff)
+  String _assignedTo = '';
+  int? _selectedAssigneeId;
   bool _isSubmitting = false;
 
   final TextEditingController _taskNameController = TextEditingController();
@@ -37,21 +37,44 @@ class _GmTaskCreationScreenState extends State<GmTaskCreationScreen> {
   DateTime _deadline = DateTime.now().add(const Duration(hours: 4));
 
   List<String> get _branches {
-    final list = widget.state.branches.isNotEmpty
-        ? widget.state.branches
-        : GmBranchInfo.defaultBranches;
-    return list.map((b) => b.name).toList();
+    final names = <String>{};
+    if (widget.state.currentUser.storeBranch.trim().isNotEmpty) {
+      names.add(widget.state.currentUser.storeBranch.trim());
+    }
+    for (final b in widget.state.branches) {
+      if (b.name.trim().isNotEmpty) names.add(b.name.trim());
+    }
+    for (final mb in widget.state.masterBranches) {
+      final name = mb['name']?.toString().trim() ?? '';
+      if (name.isNotEmpty) names.add(name);
+    }
+    final list = names.toList();
+    if (widget.state.isGeneralManager || widget.state.isStoreManager) {
+      return ['All Branches', ...list];
+    }
+    return list.isNotEmpty ? list : [widget.state.currentUser.storeBranch];
   }
 
   List<String> get _departments {
-    final list = widget.state.branches.isNotEmpty
-        ? widget.state.branches
-        : GmBranchInfo.defaultBranches;
-    final branch = list.firstWhere(
-      (b) => b.name == _selectedBranch,
-      orElse: () => list.first,
-    );
-    return branch.departments;
+    if (widget.state.isStoreManager) {
+      final dept = widget.state.currentUser.department.trim();
+      return [dept.isNotEmpty ? dept : 'Department'];
+    }
+    final names = <String>{};
+    final matchingBranches =
+        widget.state.branches.where((b) => b.name == _selectedBranch);
+    if (matchingBranches.isNotEmpty &&
+        matchingBranches.first.departments.isNotEmpty) {
+      names.addAll(matchingBranches.first.departments);
+    }
+    for (final d in widget.state.departments) {
+      if (d.name.trim().isNotEmpty) names.add(d.name.trim());
+    }
+    for (final md in widget.state.masterDepartments) {
+      final name = md['name']?.toString().trim() ?? '';
+      if (name.isNotEmpty) names.add(name);
+    }
+    return ['All Departments', ...names];
   }
 
   @override
@@ -59,11 +82,70 @@ class _GmTaskCreationScreenState extends State<GmTaskCreationScreen> {
     super.initState();
     if (widget.state.isStoreManager) {
       _selectedBranch = widget.state.currentUser.storeBranch;
+      // Store Manager / DM creates tasks directly for Lower-Level Staff in own department
+      _executionLevel = 'Lower-Level';
+      _selectedDepartment = _departments.first;
     } else {
-      _selectedBranch = _branches.first;
+      final availableBranches = _branches;
+      _selectedBranch = availableBranches.length > 1
+          ? availableBranches[1]
+          : (availableBranches.isNotEmpty ? availableBranches.first : 'All Branches');
+      _executionLevel = 'Mid-Level';
+      final availableDepts = _departments;
+      _selectedDepartment = availableDepts.length > 1
+          ? availableDepts[1]
+          : (availableDepts.isNotEmpty ? availableDepts.first : 'All Departments');
     }
-    _selectedDepartment = _departments.first;
     _updateAssigneeList();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      if (widget.state.branches.isEmpty) {
+        await widget.state.refreshGmMonitoringBranches();
+      }
+      if (widget.state.departments.isEmpty) {
+        await widget.state.refreshGmMonitoringDepartments();
+      }
+      if (mounted) {
+        setState(() {
+          if (!_branches.contains(_selectedBranch)) {
+            _selectedBranch =
+                _branches.length > 1 ? _branches[1] : _branches.first;
+          }
+          if (!_departments.contains(_selectedDepartment)) {
+            _selectedDepartment =
+                _departments.length > 1 ? _departments[1] : _departments.first;
+          }
+        });
+        await _fetchAssignableUsers();
+      }
+    });
+  }
+
+  Future<void> _fetchAssignableUsers() async {
+    final bool allBr = _selectedBranch == 'All Branches';
+    final bool allDept = _selectedDepartment == 'All Departments';
+    final int? branchId = allBr ? null : widget.state.resolveBranchId(_selectedBranch);
+    final int? deptId = widget.state.isStoreManager
+        ? (widget.state.currentUser.departmentId ??
+            widget.state.resolveDepartmentId(_selectedDepartment))
+        : (allDept ? null : widget.state.resolveDepartmentId(_selectedDepartment));
+    final levelParam = _executionLevel.toLowerCase().contains('lower')
+        ? 'lower_level'
+        : 'mid_level';
+    final users = await widget.state.loadGmAssignableUsers(
+      branch: branchId,
+      department: deptId,
+      level: levelParam,
+    );
+    if (!mounted) return;
+    setState(() {
+      if (users.isNotEmpty) {
+        _assignedTo = users.first.displayLabel;
+        _selectedAssigneeId = users.first.id;
+      } else {
+        _updateAssigneeList();
+      }
+    });
   }
 
   @override
@@ -74,74 +156,31 @@ class _GmTaskCreationScreenState extends State<GmTaskCreationScreen> {
   }
 
   void _updateAssigneeList() {
-    if (_executionLevel == 'High-Level') {
-      _assignedTo = '$_selectedDepartment Team (Authorized Supervisors & Staff)';
-    } else if (_executionLevel == 'Mid-Level') {
-      switch (_selectedDepartment) {
-        case 'Fresh Produce':
-          _assignedTo = 'Maria Santos (Produce Manager)';
-          break;
-        case 'Dairy & Chilled Foods':
-          _assignedTo = 'Ahmed Khan (Dairy Manager)';
-          break;
-        case 'Meat & Butchery':
-          _assignedTo = 'Elena Rostova (Butchery Lead)';
-          break;
-        case 'Fresh Bakery':
-          _assignedTo = 'Priya Sharma (Bakery Head)';
-          break;
-        case 'Dry Grocery & Beverages':
-          _assignedTo = 'David Chen (Grocery Supervisor)';
-          break;
-        case 'Household & Personal Care':
-          _assignedTo = 'Kavita Menon (Household Lead)';
-          break;
-        case 'Inventory & Warehouse':
-          _assignedTo = 'Suresh Kumar (Inventory Lead)';
-          break;
-        case 'Sales and Operations':
-          _assignedTo = 'Priya Nair (Sales Lead)';
-          break;
-        case 'Customer Relations (CRM)':
-          _assignedTo = 'Rahul Roy (CRM Lead)';
-          break;
-        default:
-          _assignedTo = 'Juan Dela Cruz (Store Operations Lead)';
-      }
+    final apiUsers = widget.state.assignableUsers;
+    if (apiUsers.isNotEmpty) {
+      _assignedTo = apiUsers.first.displayLabel;
+      _selectedAssigneeId = apiUsers.first.id;
+      return;
+    }
+    _selectedAssigneeId = null;
+    if (_selectedBranch == 'All Branches' ||
+        _selectedDepartment == 'All Departments') {
+      _assignedTo = 'All Matching Personnel (Bulk Dispatch)';
     } else {
-      _assignedTo = '$_selectedDepartment Floor Associates Team';
+      _assignedTo = 'No assignable users found';
     }
   }
 
   List<String> _getAvailableAssignees() {
-    if (_executionLevel == 'High-Level') {
-      return [
-        '$_selectedDepartment Team (Authorized Supervisors & Staff)',
-        'All Department Section Leads & Associates',
-        'Executive Department Supervisory Desk',
-      ];
-    } else if (_executionLevel == 'Mid-Level') {
-      return [
-        'Maria Santos (Produce Manager)',
-        'Ahmed Khan (Dairy Manager)',
-        'Elena Rostova (Butchery Lead)',
-        'Priya Sharma (Bakery Head)',
-        'David Chen (Grocery Supervisor)',
-        'Kavita Menon (Household Lead)',
-        'Suresh Kumar (Inventory Lead)',
-        'Priya Nair (Sales Lead)',
-        'Rahul Roy (CRM Lead)',
-        'Marcus Vance (Store Manager)',
-      ];
-    } else {
-      return [
-        '$_selectedDepartment Floor Associates Team',
-        'Morning Shift Stockers (Team A)',
-        'Evening Shift Handover Crew (Team B)',
-        'Shelf Merchandising Associate (Sec A)',
-        'Quality & Expiry Audit Associate',
-      ];
+    final apiUsers = widget.state.assignableUsers;
+    if (apiUsers.isNotEmpty) {
+      return apiUsers.map((u) => u.displayLabel).toList();
     }
+    if (_selectedBranch == 'All Branches' ||
+        _selectedDepartment == 'All Departments') {
+      return const ['All Matching Personnel (Bulk Dispatch)'];
+    }
+    return const ['No assignable users found'];
   }
 
   void _pickTargetDate() async {
@@ -246,9 +285,10 @@ class _GmTaskCreationScreenState extends State<GmTaskCreationScreen> {
           targetExecutionDate: _targetedExecutionDate,
           deadline: _deadline,
           department: _selectedDepartment,
-          departmentId: departmentId,
+          departmentId: widget.state.currentUser.departmentId ?? departmentId,
           executionLevel: _executionLevel,
           assignedTo: _assignedTo,
+          assigneeId: _selectedAssigneeId,
         );
       } else {
         success = await widget.state.createGmTaskWithApi(
@@ -262,6 +302,7 @@ class _GmTaskCreationScreenState extends State<GmTaskCreationScreen> {
           departmentId: departmentId,
           executionLevel: _executionLevel,
           assignedTo: _assignedTo,
+          assigneeId: _selectedAssigneeId,
         );
       }
 
@@ -281,12 +322,12 @@ class _GmTaskCreationScreenState extends State<GmTaskCreationScreen> {
                 child: Text(
                   success
                     ? 'Task "${_taskNameController.text.trim()}" dispatched via API to $_assignedTo!'
-                    : 'Task saved locally (offline mode). Dispatched to $_assignedTo.',
+                    : 'Failed to create task via API. Please verify inputs and network.',
                 ),
               ),
             ],
           ),
-          backgroundColor: success ? GmColors.primaryNavy : const Color(0xFFD97706),
+          backgroundColor: success ? GmColors.primaryNavy : const Color(0xFFDC2626),
           duration: const Duration(seconds: 3),
         ),
       );
@@ -301,7 +342,9 @@ class _GmTaskCreationScreenState extends State<GmTaskCreationScreen> {
     final targetStr = DateFormat('MMM d, y (hh:mm a)').format(_targetedExecutionDate);
     final deadlineStr = DateFormat('MMM d, y (hh:mm a)').format(_deadline);
 
-    return Scaffold(
+    return ListenableBuilder(
+      listenable: widget.state,
+      builder: (context, _) => Scaffold(
       backgroundColor: GmColors.background,
       appBar: AppBar(
         backgroundColor: GmColors.primaryNavy,
@@ -523,14 +566,12 @@ class _GmTaskCreationScreenState extends State<GmTaskCreationScreen> {
                         _taskNameController.text = 'Audit Inventory Section';
                         _taskDetailsController.text = 'Conduct full inventory audit and report discrepancies';
                         _executionLevel = 'Mid-Level';
-                        if (_branches.any((b) => b.contains('Uttar'))) {
-                          _selectedBranch = _branches.firstWhere((b) => b.contains('Uttar'));
-                        }
                         if (_departments.any((d) => d.toLowerCase().contains('inventory'))) {
                           _selectedDepartment = _departments.firstWhere((d) => d.toLowerCase().contains('inventory'));
                         }
                         _updateAssigneeList();
                       });
+                      _fetchAssignableUsers();
                     },
                   ),
                   const SizedBox(width: 8),
@@ -585,53 +626,43 @@ class _GmTaskCreationScreenState extends State<GmTaskCreationScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // 1. Branch Dropdown
-                    _buildFieldLabel(widget.state.isStoreManager
-                        ? 'Assigned Store Branch (Authorized Scope)'
-                        : 'Branch (Dropdown option to select branch)'),
-                    if (widget.state.isStoreManager)
-                      TextFormField(
-                        initialValue: _selectedBranch,
-                        enabled: false,
-                        decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                          prefixIcon: const Icon(Icons.storefront_rounded, size: 20, color: Color(0xFF2563EB)),
-                          helperText: 'Store Managers can only create tasks for their authorized branch',
-                        ),
-                      )
-                    else
-                      DropdownButtonFormField<String>(
-                        isExpanded: true,
-                        initialValue: _selectedBranch,
-                        decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                          prefixIcon: const Icon(Icons.storefront_rounded, size: 20),
-                        ),
-                        items: _branches
-                            .map((b) => DropdownMenuItem(
-                                  value: b,
-                                  child: Text(
-                                    b,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 12.5),
-                                  ),
-                                ))
-                            .toList(),
-                        onChanged: (val) {
-                          if (val != null) {
-                            setState(() {
-                              _selectedBranch = val;
-                              if (!_departments.contains(_selectedDepartment)) {
-                                _selectedDepartment = _departments.first;
-                              }
-                              _updateAssigneeList();
-                            });
-                          }
-                        },
+                    // 1. Branch Dropdown (supports single branch or All Branches bulk dispatch)
+                    _buildFieldLabel('Branch (Select specific branch or All Branches)'),
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      key: ValueKey('branch-$_selectedBranch-${_branches.length}'),
+                      initialValue: _branches.contains(_selectedBranch)
+                          ? _selectedBranch
+                          : _branches.first,
+                      decoration: InputDecoration(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        prefixIcon: const Icon(Icons.storefront_rounded, size: 20),
                       ),
+                      items: _branches
+                          .map((b) => DropdownMenuItem(
+                                value: b,
+                                child: Text(
+                                  b,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12.5),
+                                ),
+                              ))
+                          .toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _selectedBranch = val;
+                            if (!_departments.contains(_selectedDepartment)) {
+                              _selectedDepartment = _departments.first;
+                            }
+                            _updateAssigneeList();
+                          });
+                          _fetchAssignableUsers();
+                        }
+                      },
+                    ),
                     const SizedBox(height: 14),
 
                     // 2. Tasks Name (Text Field)
@@ -733,254 +764,211 @@ class _GmTaskCreationScreenState extends State<GmTaskCreationScreen> {
                     ),
                     const SizedBox(height: 14),
 
-                    // 6. Department Dropdown (Inc all department)
-                    _buildFieldLabel('Department (Dropdown inc all department)'),
-                    DropdownButtonFormField<String>(
-                      isExpanded: true,
-                      key: ValueKey('dept-$_selectedBranch-$_selectedDepartment'),
-                      initialValue: _departments.contains(_selectedDepartment) ? _selectedDepartment : _departments.first,
-                      decoration: InputDecoration(
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        prefixIcon: const Icon(Icons.category_rounded, size: 20),
+                    // 6. Department (Locked for DM to own department; dropdown with "All Departments" for GM)
+                    _buildFieldLabel(widget.state.isStoreManager
+                        ? 'Assigned Department (DM Scope)'
+                        : 'Department'),
+                    if (widget.state.isStoreManager)
+                      TextFormField(
+                        initialValue: _selectedDepartment,
+                        enabled: false,
+                        decoration: InputDecoration(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          prefixIcon: const Icon(Icons.category_rounded, size: 20, color: Color(0xFF2563EB)),
+                          helperText: 'Store Managers / DM create tasks strictly within their assigned department',
+                        ),
+                      )
+                    else
+                      DropdownButtonFormField<String>(
+                        isExpanded: true,
+                        key: ValueKey('dept-$_selectedBranch-$_selectedDepartment'),
+                        initialValue: _departments.contains(_selectedDepartment) ? _departments.firstWhere((d) => d == _selectedDepartment) : _departments.first,
+                        decoration: InputDecoration(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          prefixIcon: const Icon(Icons.category_rounded, size: 20),
+                        ),
+                        items: _departments
+                            .map((d) => DropdownMenuItem(
+                                  value: d,
+                                  child: Text(
+                                    d,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 13),
+                                  ),
+                                ))
+                            .toList(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() {
+                              _selectedDepartment = val;
+                              _updateAssigneeList();
+                            });
+                            _fetchAssignableUsers();
+                          }
+                        },
                       ),
-                      items: _departments
-                          .map((d) => DropdownMenuItem(
-                                value: d,
-                                child: Text(
-                                  d,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 13),
-                                ),
-                              ))
-                          .toList(),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setState(() {
-                            _selectedDepartment = val;
-                            _updateAssigneeList();
-                          });
-                        }
-                      },
-                    ),
                     const SizedBox(height: 14),
 
-                    // 7. Execution Level (High-Level, Mid-Level, Lower-Level)
-                    _buildFieldLabel('Execution Level'),
-                    Row(
-                      children: [
-                        // High-Level Option
-                        Expanded(
-                          child: InkWell(
-                            onTap: () {
-                              setState(() {
-                                _executionLevel = 'High-Level';
-                                _updateAssigneeList();
-                              });
-                            },
-                            borderRadius: BorderRadius.circular(10),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: _executionLevel == 'High-Level'
-                                    ? const Color(0xFFF3E8FF)
-                                    : const Color(0xFFF8FAFC),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: _executionLevel == 'High-Level'
-                                      ? const Color(0xFF7C3AED)
-                                      : const Color(0xFFE2E8F0),
-                                  width: _executionLevel == 'High-Level' ? 1.8 : 1.0,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        _executionLevel == 'High-Level'
-                                            ? Icons.radio_button_checked
-                                            : Icons.radio_button_off,
-                                        size: 15,
-                                        color: _executionLevel == 'High-Level'
-                                            ? const Color(0xFF7C3AED)
-                                            : AppColors.textMuted,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Flexible(
-                                        child: Text(
-                                          'High-Level',
-                                          style: GoogleFonts.plusJakartaSans(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                            color: _executionLevel == 'High-Level'
-                                                ? const Color(0xFF7C3AED)
-                                                : AppColors.textDark,
-                                          ),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    'GM â†’ Dept Desk',
-                                    style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppColors.textMuted),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-
-                        // Mid-Level Option
-                        Expanded(
-                          child: InkWell(
-                            onTap: () {
-                              setState(() {
-                                _executionLevel = 'Mid-Level';
-                                _updateAssigneeList();
-                              });
-                            },
-                            borderRadius: BorderRadius.circular(10),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: _executionLevel == 'Mid-Level'
-                                    ? const Color(0xFFE8F5E9)
-                                    : const Color(0xFFF8FAFC),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
+                    // 7. Execution Level (GM only: Mid-Level [SM/DM] or Lower-Level [Staff via SM/DM])
+                    if (widget.state.isGeneralManager) ...[
+                      _buildFieldLabel('Execution Level'),
+                      Row(
+                        children: [
+                          // Mid-Level Option (Store Manager / Department Manager)
+                          Expanded(
+                            child: InkWell(
+                              onTap: () {
+                                setState(() {
+                                  _executionLevel = 'Mid-Level';
+                                  _updateAssigneeList();
+                                });
+                                _fetchAssignableUsers();
+                              },
+                              borderRadius: BorderRadius.circular(10),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+                                decoration: BoxDecoration(
                                   color: _executionLevel == 'Mid-Level'
-                                      ? AppColors.primaryGreen
-                                      : const Color(0xFFE2E8F0),
-                                  width: _executionLevel == 'Mid-Level' ? 1.8 : 1.0,
+                                      ? const Color(0xFFE8F5E9)
+                                      : const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: _executionLevel == 'Mid-Level'
+                                        ? AppColors.primaryGreen
+                                        : const Color(0xFFE2E8F0),
+                                    width: _executionLevel == 'Mid-Level' ? 1.8 : 1.0,
+                                  ),
                                 ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        _executionLevel == 'Mid-Level'
-                                            ? Icons.radio_button_checked
-                                            : Icons.radio_button_off,
-                                        size: 15,
-                                        color: _executionLevel == 'Mid-Level'
-                                            ? AppColors.primaryGreen
-                                            : AppColors.textMuted,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Flexible(
-                                        child: Text(
-                                          'Mid-Level',
-                                          style: GoogleFonts.plusJakartaSans(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                            color: _executionLevel == 'Mid-Level'
-                                                ? AppColors.primaryGreen
-                                                : AppColors.textDark,
-                                          ),
-                                          overflow: TextOverflow.ellipsis,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Icon(
+                                          _executionLevel == 'Mid-Level'
+                                              ? Icons.radio_button_checked
+                                              : Icons.radio_button_off,
+                                          size: 16,
+                                          color: _executionLevel == 'Mid-Level'
+                                              ? AppColors.primaryGreen
+                                              : AppColors.textMuted,
                                         ),
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            'Mid-Level',
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: _executionLevel == 'Mid-Level'
+                                                  ? AppColors.primaryGreen
+                                                  : AppColors.textDark,
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Assigned directly to SM / DM',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 10.5,
+                                        color: AppColors.textMuted,
                                       ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    'Dept Manager',
-                                    style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppColors.textMuted),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
+                          const SizedBox(width: 10),
 
-                        // Lower-Level Option
-                        Expanded(
-                          child: InkWell(
-                            onTap: () {
-                              setState(() {
-                                _executionLevel = 'Lower-Level';
-                                _updateAssigneeList();
-                              });
-                            },
-                            borderRadius: BorderRadius.circular(10),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: _executionLevel == 'Lower-Level'
-                                    ? const Color(0xFFEFF6FF)
-                                    : const Color(0xFFF8FAFC),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
+                          // Lower-Level Option (Notifies Dept / SM to forward to Staff)
+                          Expanded(
+                            child: InkWell(
+                              onTap: () {
+                                setState(() {
+                                  _executionLevel = 'Lower-Level';
+                                  _updateAssigneeList();
+                                });
+                                _fetchAssignableUsers();
+                              },
+                              borderRadius: BorderRadius.circular(10),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+                                decoration: BoxDecoration(
                                   color: _executionLevel == 'Lower-Level'
-                                      ? const Color(0xFF0284C7)
-                                      : const Color(0xFFE2E8F0),
-                                  width: _executionLevel == 'Lower-Level' ? 1.8 : 1.0,
+                                      ? const Color(0xFFEFF6FF)
+                                      : const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: _executionLevel == 'Lower-Level'
+                                        ? const Color(0xFF0284C7)
+                                        : const Color(0xFFE2E8F0),
+                                    width: _executionLevel == 'Lower-Level' ? 1.8 : 1.0,
+                                  ),
                                 ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        _executionLevel == 'Lower-Level'
-                                            ? Icons.radio_button_checked
-                                            : Icons.radio_button_off,
-                                        size: 15,
-                                        color: _executionLevel == 'Lower-Level'
-                                            ? const Color(0xFF0284C7)
-                                            : AppColors.textMuted,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Flexible(
-                                        child: Text(
-                                          'Lower-Level',
-                                          style: GoogleFonts.plusJakartaSans(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                            color: _executionLevel == 'Lower-Level'
-                                                ? const Color(0xFF0284C7)
-                                                : AppColors.textDark,
-                                          ),
-                                          overflow: TextOverflow.ellipsis,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Icon(
+                                          _executionLevel == 'Lower-Level'
+                                              ? Icons.radio_button_checked
+                                              : Icons.radio_button_off,
+                                          size: 16,
+                                          color: _executionLevel == 'Lower-Level'
+                                              ? const Color(0xFF0284C7)
+                                              : AppColors.textMuted,
                                         ),
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            'Lower-Level',
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: _executionLevel == 'Lower-Level'
+                                                  ? const Color(0xFF0284C7)
+                                                  : AppColors.textDark,
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Notifies target Dept / SM for Staff',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 10.5,
+                                        color: AppColors.textMuted,
                                       ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    'Floor Staff Team',
-                                    style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppColors.textMuted),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                    ],
 
                     // 8. Assigned To (Dynamic dropdown based on execution level and department)
-                    _buildFieldLabel('Assigned To (Dynamic dropdown based on level & dept)'),
+                    _buildFieldLabel('Assigned To'),
                     DropdownButtonFormField<String>(
                       isExpanded: true,
-                      key: ValueKey('$_executionLevel-$_selectedDepartment-$_selectedBranch'),
+                      key: ValueKey('$_executionLevel-$_selectedDepartment-$_selectedBranch-${widget.state.assignableUsers.length}'),
                       initialValue: _getAvailableAssignees().contains(_assignedTo)
                           ? _assignedTo
                           : _getAvailableAssignees().first,
@@ -1001,7 +989,17 @@ class _GmTaskCreationScreenState extends State<GmTaskCreationScreen> {
                               ))
                           .toList(),
                       onChanged: (val) {
-                        if (val != null) setState(() => _assignedTo = val);
+                        if (val != null) {
+                          setState(() {
+                            _assignedTo = val;
+                            final matched = widget.state.assignableUsers.where(
+                              (u) => u.displayLabel == val,
+                            );
+                            _selectedAssigneeId = matched.isNotEmpty
+                                ? matched.first.id
+                                : null;
+                          });
+                        }
                       },
                     ),
                     const SizedBox(height: 22),
@@ -1093,7 +1091,7 @@ class _GmTaskCreationScreenState extends State<GmTaskCreationScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${t.department} â€¢ Assigned To: ${t.submitterName}',
+                      '${t.department} • Assigned To: ${t.assignedTo}',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
                         color: AppColors.textMuted,
@@ -1106,6 +1104,7 @@ class _GmTaskCreationScreenState extends State<GmTaskCreationScreen> {
             const SizedBox(height: 30),
           ],
         ),
+      ),
       ),
     );
   }

@@ -43,8 +43,22 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.state.gmDashboardData == null && !widget.state.isLoadingGmDashboard) {
-        widget.state.refreshGmDashboard();
+      if (mounted) {
+        if (widget.state.gmDashboardData == null &&
+            !widget.state.isLoadingGmDashboard) {
+          widget.state.refreshGmDashboard();
+        }
+        if (widget.state.branches.isEmpty && !widget.state.isLoadingBranches) {
+          widget.state.refreshGmMonitoringBranches();
+        }
+        if (widget.state.departments.isEmpty &&
+            !widget.state.isLoadingDepartments) {
+          widget.state.refreshGmMonitoringDepartments();
+        }
+        if (widget.state.gmNotifications.isEmpty &&
+            !widget.state.isLoadingNotifications) {
+          widget.state.loadGmNotifications();
+        }
       }
     });
   }
@@ -70,6 +84,10 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
     );
     if (picked != null) {
       widget.state.setSelectedDate(picked);
+      widget.state.refreshGmDashboard(
+        forceRefresh: true,
+        date: DateFormat('yyyy-MM-dd').format(picked),
+      );
     }
   }
 
@@ -77,116 +95,126 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
   Widget build(BuildContext context) {
     final state = widget.state;
 
-    return Scaffold(
-      backgroundColor: GmColors.background,
-      appBar: AppBar(
-        backgroundColor: GmColors.primaryNavy,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.menu_rounded, color: Colors.white, size: 26),
-          onPressed: widget.onOpenDrawer,
-        ),
-        title: Row(
-          children: [
-            const DayFreshLogo(scale: 0.85, isDarkBackground: true),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: GmColors.secondaryBlue,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(
-                'GM HQ',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                  letterSpacing: 0.5,
+    return ListenableBuilder(
+      listenable: state,
+      builder: (context, _) => Scaffold(
+        backgroundColor: GmColors.background,
+        appBar: AppBar(
+          backgroundColor: GmColors.primaryNavy,
+          elevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.menu_rounded, color: Colors.white, size: 26),
+            onPressed: widget.onOpenDrawer,
+          ),
+          title: Row(
+            children: [
+              const DayFreshLogo(scale: 0.85, isDarkBackground: true),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: GmColors.secondaryBlue,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  'GM HQ',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                    letterSpacing: 0.5,
+                  ),
                 ),
               ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.refresh_rounded,
+                  color: Colors.white, size: 22),
+              tooltip: 'Refresh Dashboard',
+              onPressed: () => state.refreshGmDashboard(forceRefresh: true),
             ),
+            NotificationBellButton(
+              count: state.unreadNotifications,
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => NotificationsScreen(state: state),
+                  ),
+                );
+              },
+            ),
+            IconButton(
+              icon: CircleAvatar(
+                radius: 14,
+                backgroundColor: Colors.white,
+                child: Text(
+                  state.currentUser.initials,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: GmColors.primaryNavy,
+                  ),
+                ),
+              ),
+              tooltip: 'Profile & Scope',
+              onPressed: () => state.setNavIndex(3),
+            ),
+            const SizedBox(width: 6),
           ],
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded, color: Colors.white, size: 22),
-            tooltip: 'Refresh Dashboard',
-            onPressed: () => state.refreshGmDashboard(forceRefresh: true),
-          ),
-          NotificationBellButton(
-            count: state.unreadNotifications,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => NotificationsScreen(state: state),
-                ),
-              );
-            },
-          ),
-          IconButton(
-            icon: CircleAvatar(
-              radius: 14,
-              backgroundColor: Colors.white,
-              child: Text(
-                state.currentUser.initials,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  color: GmColors.primaryNavy,
-                ),
-              ),
-            ),
-            tooltip: 'Profile & Scope',
-            onPressed: () => state.setNavIndex(3),
-          ),
-          const SizedBox(width: 6),
-        ],
-      ),
-      body: RefreshIndicator(
-        color: GmColors.secondaryBlue,
-        backgroundColor: Colors.white,
-        onRefresh: () => state.refreshGmDashboard(forceRefresh: true),
-        child: _buildBody(context),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => Scaffold(
-                appBar: AppBar(
-                  backgroundColor: GmColors.primaryNavy,
-                  leading: IconButton(
-                    icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  title: Text(
-                    'GM - Create New Task',
-                    style: GoogleFonts.plusJakartaSans(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 16,
+        body: RefreshIndicator(
+          color: GmColors.secondaryBlue,
+          backgroundColor: Colors.white,
+          onRefresh: () => Future.wait([
+            state.refreshGmDashboard(forceRefresh: true),
+            state.refreshGmMonitoringBranches(),
+            state.refreshGmMonitoringDepartments(),
+            state.loadGmNotifications(),
+          ]),
+          child: _buildBody(context),
+        ),
+        floatingActionButton: FloatingActionButton.extended(
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => Scaffold(
+                  appBar: AppBar(
+                    backgroundColor: GmColors.primaryNavy,
+                    leading: IconButton(
+                      icon: const Icon(Icons.arrow_back_rounded,
+                          color: Colors.white),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                    title: Text(
+                      'GM - Create New Task',
+                      style: GoogleFonts.plusJakartaSans(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                      ),
                     ),
                   ),
-                ),
-                body: GmTaskCreationScreen(
-                  state: widget.state,
-                  onOpenDrawer: widget.onOpenDrawer,
+                  body: GmTaskCreationScreen(
+                    state: widget.state,
+                    onOpenDrawer: widget.onOpenDrawer,
+                  ),
                 ),
               ),
+            );
+          },
+          backgroundColor: GmColors.primaryNavy,
+          icon: const Icon(Icons.add_task_rounded, color: Colors.white),
+          label: Text(
+            'Create Task',
+            style: GoogleFonts.plusJakartaSans(
+              fontWeight: FontWeight.w700,
+              fontSize: 13.5,
+              color: Colors.white,
             ),
-          );
-        },
-        backgroundColor: GmColors.primaryNavy,
-        icon: const Icon(Icons.add_task_rounded, color: Colors.white),
-        label: Text(
-          'Create Task',
-          style: GoogleFonts.plusJakartaSans(
-            fontWeight: FontWeight.w700,
-            fontSize: 13.5,
-            color: Colors.white,
           ),
         ),
       ),
@@ -222,25 +250,41 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
 
     final summaryModel = state.gmSummaryModel;
 
-    final int totalBranchesCount = summaryModel?.overallOverview.regionalBranches.count ?? branches.length;
-    final String branchesStatus = summaryModel?.overallOverview.regionalBranches.status ?? 'Active';
+    final int totalBranchesCount =
+        summaryModel?.overallOverview.regionalBranches.count ?? branches.length;
+    final String branchesStatus =
+        summaryModel?.overallOverview.regionalBranches.status ?? 'Active';
 
-    final int totalDepartmentsCount = summaryModel?.overallOverview.sopDepartments.count ?? departments.length;
-    final String deptsStatus = summaryModel?.overallOverview.sopDepartments.status ??
-        (totalDepartmentsCount > 0 ? 'Optimal' : 'Needs Attention');
+    final int totalDepartmentsCount =
+        summaryModel?.overallOverview.sopDepartments.count ??
+            departments.length;
+    final String deptsStatus =
+        summaryModel?.overallOverview.sopDepartments.status ??
+            (totalDepartmentsCount > 0 ? 'Optimal' : 'Needs Attention');
 
-    final int totalStaffCount = summaryModel?.overallOverview.staffOnDuty.count ??
-        branches.fold<int>(0, (sum, b) => sum + b.staffCount);
-    final String staffStatus = summaryModel?.overallOverview.staffOnDuty.status ?? 'Roster';
+    final int totalStaffCount =
+        summaryModel?.overallOverview.staffOnDuty.count ??
+            branches.fold<int>(0, (sum, b) => sum + b.staffCount);
+    final String staffStatus =
+        summaryModel?.overallOverview.staffOnDuty.status ?? 'Roster';
 
-    final double complianceRate = summaryModel?.overallOverview.complianceRate.percentage ?? 50.0;
-    final String complianceStatus = summaryModel?.overallOverview.complianceRate.status ?? 'At Risk';
+    final double complianceRate =
+        summaryModel?.overallOverview.complianceRate.percentage ?? 0.0;
+    final String complianceStatus =
+        summaryModel?.overallOverview.complianceRate.status ?? 'No Data';
 
-    final int totalTasks = summaryModel?.operationalTaskPipeline.total ?? state.totalTasksCount;
-    final int pendingTasks = summaryModel?.operationalTaskPipeline.pending ?? state.pendingTasksCount;
-    final int inProgressTasks = summaryModel?.operationalTaskPipeline.inProgress ?? state.inProgressTasksCount;
-    final int completedTasks = summaryModel?.operationalTaskPipeline.completed ?? state.completedTasksCount;
-    final int overdueTasks = summaryModel?.operationalTaskPipeline.overdue ?? state.overdueTasksCount;
+    final int totalTasks =
+        summaryModel?.operationalTaskPipeline.total ?? state.totalTasksCount;
+    final int pendingTasks = summaryModel?.operationalTaskPipeline.pending ??
+        state.pendingTasksCount;
+    final int inProgressTasks =
+        summaryModel?.operationalTaskPipeline.inProgress ??
+            state.inProgressTasksCount;
+    final int completedTasks =
+        summaryModel?.operationalTaskPipeline.completed ??
+            state.completedTasksCount;
+    final int overdueTasks = summaryModel?.operationalTaskPipeline.overdue ??
+        state.overdueTasksCount;
 
     // Filter tasks by selected level
     final currentLevel = state.gmLevelFilter;
@@ -316,8 +360,12 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
                   value: '$totalBranchesCount',
                   icon: Icons.storefront_rounded,
                   badgeText: branchesStatus,
-                  badgeColor: branchesStatus == 'Active' ? GmColors.statusSuccess : GmColors.statusWarning,
-                  badgeBg: branchesStatus == 'Active' ? GmColors.statusSuccessBg : GmColors.statusWarningBg,
+                  badgeColor: branchesStatus == 'Active'
+                      ? GmColors.statusSuccess
+                      : GmColors.statusWarning,
+                  badgeBg: branchesStatus == 'Active'
+                      ? GmColors.statusSuccessBg
+                      : GmColors.statusWarningBg,
                   onTap: () {
                     Navigator.push(
                       context,
@@ -335,13 +383,18 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
                   value: '$totalDepartmentsCount',
                   icon: Icons.category_rounded,
                   badgeText: deptsStatus,
-                  badgeColor: deptsStatus == 'Needs Attention' ? GmColors.statusWarning : GmColors.statusInfo,
-                  badgeBg: deptsStatus == 'Needs Attention' ? GmColors.statusWarningBg : GmColors.statusInfoBg,
+                  badgeColor: deptsStatus == 'Needs Attention'
+                      ? GmColors.statusWarning
+                      : GmColors.statusInfo,
+                  badgeBg: deptsStatus == 'Needs Attention'
+                      ? GmColors.statusWarningBg
+                      : GmColors.statusInfoBg,
                   onTap: () {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => GmDepartmentMonitoringScreen(state: state),
+                        builder: (_) =>
+                            GmDepartmentMonitoringScreen(state: state),
                       ),
                     );
                   },
@@ -374,16 +427,22 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
               Expanded(
                 child: GmStatCard(
                   label: 'Compliance Rate',
-                  value: '${complianceRate.toStringAsFixed(complianceRate.truncateToDouble() == complianceRate ? 0 : 1)}%',
+                  value:
+                      '${complianceRate.toStringAsFixed(complianceRate.truncateToDouble() == complianceRate ? 0 : 1)}%',
                   icon: Icons.verified_rounded,
                   badgeText: complianceStatus,
-                  badgeColor: complianceStatus == 'At Risk' ? GmColors.statusError : GmColors.statusSuccess,
-                  badgeBg: complianceStatus == 'At Risk' ? GmColors.statusErrorBg : GmColors.statusSuccessBg,
+                  badgeColor: complianceStatus == 'At Risk'
+                      ? GmColors.statusError
+                      : GmColors.statusSuccess,
+                  badgeBg: complianceStatus == 'At Risk'
+                      ? GmColors.statusErrorBg
+                      : GmColors.statusSuccessBg,
                   onTap: () {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => GmPerformanceAnalyticsScreen(state: state),
+                        builder: (_) =>
+                            GmPerformanceAnalyticsScreen(state: state),
                       ),
                     );
                   },
@@ -429,11 +488,16 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    _buildPipelineCount('Total', '$totalTasks', GmColors.textDark),
-                    _buildPipelineCount('Pending', '$pendingTasks', GmColors.statusWarning),
-                    _buildPipelineCount('In Progress', '$inProgressTasks', GmColors.secondaryBlue),
-                    _buildPipelineCount('Completed', '$completedTasks', GmColors.statusSuccess),
-                    _buildPipelineCount('Overdue', '$overdueTasks', GmColors.statusError),
+                    _buildPipelineCount(
+                        'Total', '$totalTasks', GmColors.textDark),
+                    _buildPipelineCount(
+                        'Pending', '$pendingTasks', GmColors.statusWarning),
+                    _buildPipelineCount('In Progress', '$inProgressTasks',
+                        GmColors.secondaryBlue),
+                    _buildPipelineCount(
+                        'Completed', '$completedTasks', GmColors.statusSuccess),
+                    _buildPipelineCount(
+                        'Overdue', '$overdueTasks', GmColors.statusError),
                   ],
                 ),
               ],
@@ -462,7 +526,8 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
                           appBar: AppBar(
                             backgroundColor: GmColors.primaryNavy,
                             leading: IconButton(
-                              icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                              icon: const Icon(Icons.arrow_back_rounded,
+                                  color: Colors.white),
                               onPressed: () => Navigator.of(context).pop(),
                             ),
                             title: Text(
@@ -517,7 +582,8 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => GmDepartmentMonitoringScreen(state: state),
+                        builder: (_) =>
+                            GmDepartmentMonitoringScreen(state: state),
                       ),
                     );
                   },
@@ -543,7 +609,8 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => GmSectionArrangementScreen(state: state),
+                        builder: (_) =>
+                            GmSectionArrangementScreen(state: state),
                       ),
                     );
                   },
@@ -569,7 +636,8 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => GmPerformanceAnalyticsScreen(state: state),
+                        builder: (_) =>
+                            GmPerformanceAnalyticsScreen(state: state),
                       ),
                     );
                   },
@@ -590,7 +658,8 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
               ),
               Text(
                 '${summaryModel?.delegatedTasksPipeline.total ?? filteredTasks.length} Task(s)',
-                style: GmTypography.caption.copyWith(color: GmColors.secondaryBlue),
+                style: GmTypography.caption
+                    .copyWith(color: GmColors.secondaryBlue),
               ),
             ],
           ),
@@ -605,15 +674,18 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
                   state.setGmLevelFilter('All');
                 }),
                 const SizedBox(width: 8),
-                _buildLevelChip('High-Level', state.gmLevelFilter == 'High-Level', () {
+                _buildLevelChip(
+                    'High-Level', state.gmLevelFilter == 'High-Level', () {
                   state.setGmLevelFilter('High-Level');
                 }),
                 const SizedBox(width: 8),
-                _buildLevelChip('Mid-Level', state.gmLevelFilter == 'Mid-Level', () {
+                _buildLevelChip('Mid-Level', state.gmLevelFilter == 'Mid-Level',
+                    () {
                   state.setGmLevelFilter('Mid-Level');
                 }),
                 const SizedBox(width: 8),
-                _buildLevelChip('Lower-Level', state.gmLevelFilter == 'Lower-Level', () {
+                _buildLevelChip(
+                    'Lower-Level', state.gmLevelFilter == 'Lower-Level', () {
                   state.setGmLevelFilter('Lower-Level');
                 }),
               ],
@@ -624,8 +696,10 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
           // List of filtered tasks or Empty State
           if (filteredTasks.isEmpty)
             GmEmptyStateView(
-              title: 'No ${state.gmLevelFilter == 'All' ? '' : state.gmLevelFilter} Tasks',
-              message: 'No tasks matching this filter currently exist. You can create a new task below.',
+              title:
+                  'No ${state.gmLevelFilter == 'All' ? '' : state.gmLevelFilter} Tasks',
+              message:
+                  'No tasks matching this filter currently exist. You can create a new task below.',
               actionLabel: 'Create Task Now',
               onAction: () {
                 Navigator.push(
@@ -635,27 +709,33 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
                       appBar: AppBar(
                         backgroundColor: GmColors.primaryNavy,
                         leading: IconButton(
-                          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                          icon: const Icon(Icons.arrow_back_rounded,
+                              color: Colors.white),
                           onPressed: () => Navigator.of(context).pop(),
                         ),
-                        title: const Text('GM - Create Task', style: TextStyle(color: Colors.white)),
+                        title: const Text('GM - Create Task',
+                            style: TextStyle(color: Colors.white)),
                       ),
-                      body: GmTaskCreationScreen(state: state, onOpenDrawer: widget.onOpenDrawer),
+                      body: GmTaskCreationScreen(
+                          state: state, onOpenDrawer: widget.onOpenDrawer),
                     ),
                   ),
                 );
               },
             )
           else
-            ...filteredTasks.take(5).map((t) => _buildCorporateTaskCard(context, t)),
+            ...filteredTasks
+                .take(5)
+                .map((t) => _buildCorporateTaskCard(context, t)),
 
           const SizedBox(height: 18),
 
           // SECTION 5: DEPARTMENT PERFORMANCE BENCHMARKS
           GmSectionHeader(
             title: 'Department Performance',
-            subtitle: 'Real-time SOP compliance scores across 9 departments',
-            actionText: 'View All (9)',
+            subtitle:
+                'Real-time SOP compliance scores across ${departments.length} departments',
+            actionText: 'View All (${departments.length})',
             onAction: () {
               Navigator.push(
                 context,
@@ -665,74 +745,95 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
               );
             },
           ),
-          ...departments.take(4).map((d) {
-            final pct = (d.performanceScore * 100).round();
-            final isTop = d.isTopPerformance;
-            final isRisk = d.isAtRisk;
-
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          if (departments.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: GmColors.surfaceCard,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: GmColors.borderSubtle),
-                boxShadow: GmColors.cardShadow,
               ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: d.accentColor.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(8),
+              child: Text(
+                state.isLoadingDepartments
+                    ? 'Loading department metrics from API...'
+                    : 'No department metrics returned from API.',
+                style:
+                    GmTypography.bodyText.copyWith(color: GmColors.textMuted),
+              ),
+            )
+          else
+            ...departments.take(4).map((d) {
+              final pct = (d.performanceScore * 100).round();
+              final isTop = d.isTopPerformance;
+              final isRisk = d.isAtRisk;
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: GmColors.surfaceCard,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: GmColors.borderSubtle),
+                  boxShadow: GmColors.cardShadow,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: d.accentColor.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(d.icon, color: d.accentColor, size: 20),
                     ),
-                    child: Icon(d.icon, color: d.accentColor, size: 20),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          d.name,
-                          style: GmTypography.cardTitle.copyWith(fontSize: 13.5),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Lead: ${d.managerName} • ${d.pendingTasks} Pending Tasks',
-                          style: GmTypography.caption,
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: isRisk
-                          ? GmColors.statusErrorBg
-                          : isTop
-                              ? GmColors.statusSuccessBg
-                              : GmColors.secondaryBlueLight,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      '$pct%',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 12,
-                        color: isRisk
-                            ? GmColors.statusError
-                            : isTop
-                                ? GmColors.statusSuccess
-                                : GmColors.secondaryBlue,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            d.name,
+                            style:
+                                GmTypography.cardTitle.copyWith(fontSize: 13.5),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Lead: ${d.managerName} • ${d.pendingTasks} Pending Tasks',
+                            style: GmTypography.caption,
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ],
-              ),
-            );
-          }),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: isRisk
+                            ? GmColors.statusErrorBg
+                            : isTop
+                                ? GmColors.statusSuccessBg
+                                : GmColors.secondaryBlueLight,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '$pct%',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12,
+                          color: isRisk
+                              ? GmColors.statusError
+                              : isTop
+                                  ? GmColors.statusSuccess
+                                  : GmColors.secondaryBlue,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
         ],
       ),
     );
@@ -801,7 +902,8 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
     );
   }
 
-  Widget _buildLevelChip(String label, bool isSelected, VoidCallback onSelected) {
+  Widget _buildLevelChip(
+      String label, bool isSelected, VoidCallback onSelected) {
     return InkWell(
       onTap: onSelected,
       borderRadius: BorderRadius.circular(20),

@@ -22,16 +22,16 @@ class StaffProfileModel {
         name: 'Staff Member',
         username: 'staff',
         role: 'Staff',
-        branch: 'DF-MAIN - DayFresh Main Store',
-        department: 'Operations',
+        branch: '',
+        department: '',
       );
     }
     return StaffProfileModel(
       name: json['name']?.toString() ?? 'Staff Member',
       username: json['username']?.toString() ?? 'staff',
       role: json['role']?.toString() ?? 'Staff',
-      branch: json['branch']?.toString() ?? 'DF-MAIN - DayFresh Main Store',
-      department: json['department']?.toString() ?? 'Operations',
+      branch: json['branch']?.toString() ?? '',
+      department: json['department']?.toString() ?? '',
     );
   }
 
@@ -203,19 +203,19 @@ class StoreDepartmentSectionItem {
     if (json == null) {
       return const StoreDepartmentSectionItem(
         sectionId: '',
-        name: 'General Section',
-        supervisor: 'Supervisor',
-        auditScore: 100,
+        name: '',
+        supervisor: '',
+        auditScore: 0,
       );
     }
     final score = json['audit_score'] is int
         ? json['audit_score'] as int
-        : int.tryParse(json['audit_score']?.toString() ?? '100') ?? 100;
+        : int.tryParse(json['audit_score']?.toString() ?? '0') ?? 0;
 
     return StoreDepartmentSectionItem(
       sectionId: json['section_id']?.toString() ?? '',
-      name: json['name']?.toString() ?? 'Section',
-      supervisor: json['supervisor']?.toString() ?? 'Supervisor',
+      name: json['name']?.toString() ?? '',
+      supervisor: json['supervisor']?.toString() ?? '',
       auditScore: score,
     );
   }

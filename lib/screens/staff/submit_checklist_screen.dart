@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import '../../models/checklist_model.dart';
+import '../../providers/app_state.dart';
 import '../../services/offline_sync_service.dart';
 import '../../theme/app_theme.dart';
 import 'checklist_success_screen.dart';
@@ -11,11 +12,13 @@ import 'checklist_success_screen.dart';
 class SubmitChecklistScreen extends StatefulWidget {
   final ChecklistItem item;
   final VoidCallback onSubmitted;
+  final AppState? state;
 
   const SubmitChecklistScreen({
     super.key,
     required this.item,
     required this.onSubmitted,
+    this.state,
   });
 
   @override
@@ -34,27 +37,16 @@ class _SubmitChecklistScreenState extends State<SubmitChecklistScreen> {
     super.initState();
     _item = widget.item;
 
-    if (_item.subItems.isEmpty) {
-      _item.subItems.addAll([
-        ChecklistSubItem(
-          id: 'sub-1',
-          title: 'All billing counters closed',
-          answer: ChecklistAnswer.yes,
-          isCompleted: true,
-        ),
-        ChecklistSubItem(id: 'sub-2', title: 'Cash reconciliation completed'),
-        ChecklistSubItem(
-          id: 'sub-3',
-          title: 'All lights switched off',
-          answer: ChecklistAnswer.yes,
-          isCompleted: true,
-        ),
-        ChecklistSubItem(id: 'sub-4', title: 'All equipment switched off'),
-        ChecklistSubItem(id: 'sub-5', title: 'Security doors locked'),
-        ChecklistSubItem(id: 'sub-6', title: 'Floor cleaned & dry'),
-        ChecklistSubItem(id: 'sub-7', title: 'Waste bins emptied'),
-        ChecklistSubItem(id: 'sub-8', title: 'Closing announcement done'),
-      ]);
+    final tplQuestions = widget.state?.staffChecklistTemplate?['questions'];
+    if (_item.subItems.isEmpty && tplQuestions is List && tplQuestions.isNotEmpty) {
+      for (final q in tplQuestions) {
+        if (q is Map<String, dynamic>) {
+          _item.subItems.add(ChecklistSubItem(
+            id: (q['id'] ?? '').toString(),
+            title: (q['question'] ?? q['title'] ?? q['text'] ?? 'SOP Check').toString(),
+          ));
+        }
+      }
     }
   }
 
@@ -102,8 +94,37 @@ class _SubmitChecklistScreenState extends State<SubmitChecklistScreen> {
       _isSubmitting = true;
     });
 
-    await Future.delayed(const Duration(milliseconds: 350));
+    final cleanChecklistId = _item.id
+        .replaceAll('api-chk-', '')
+        .replaceAll('chk-', '');
+    final opDateStr = DateFormat('yyyy-MM-dd').format(_operationDate);
+    final payload = <String, dynamic>{
+      'instance': cleanChecklistId,
+      'operation_date': opDateStr,
+      'client_uuid': 'chk-${DateTime.now().millisecondsSinceEpoch}',
+      'answers': _item.subItems.map((s) {
+        final ans = s.answer ?? ChecklistAnswer.yes;
+        final val = ans == ChecklistAnswer.yes
+            ? 'yes'
+            : (ans == ChecklistAnswer.no ? 'no' : 'na');
+        return {
+          'question': s.id,
+          'value': val,
+          'is_critical_fail': ans == ChecklistAnswer.no,
+        };
+      }).toList(),
+    };
+
+    bool apiOk = false;
+    if (widget.state != null) {
+      apiOk = await widget.state!.submitChecklistWithApi(
+        checklistId: cleanChecklistId,
+        data: payload,
+      );
+    }
     if (!mounted) return;
+
+    final submitterName = widget.state?.currentUser.name ?? 'Staff';
 
     setState(() {
       for (final s in _item.subItems) {
@@ -116,16 +137,18 @@ class _SubmitChecklistScreenState extends State<SubmitChecklistScreen> {
       _isSubmitting = false;
     });
 
-    OfflineSyncService().enqueueSubmission(
-      type: OfflineItemType.dailyChecklist,
-      title: _item.title,
-      submitter: 'Juan Dela Cruz',
-      payload: {
-        'checklistId': _item.id,
-        'completedCount': _item.completedSubItemCount,
-        'operationDate': _operationDate.toIso8601String(),
-      },
-    );
+    if (!apiOk) {
+      OfflineSyncService().enqueueSubmission(
+        type: OfflineItemType.dailyChecklist,
+        title: _item.title,
+        submitter: submitterName,
+        payload: {
+          'checklistId': _item.id,
+          'completedCount': _item.completedSubItemCount,
+          'operationDate': _operationDate.toIso8601String(),
+        },
+      );
+    }
 
     widget.onSubmitted();
 
@@ -261,7 +284,7 @@ class _SubmitChecklistScreenState extends State<SubmitChecklistScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Department: ${_item.section} â€¢ Due: ${_item.dueTime}',
+                    'Department: ${_item.section} • Due: ${_item.dueTime}',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12.5,
                       color: AppColors.textMuted,
@@ -269,7 +292,12 @@ class _SubmitChecklistScreenState extends State<SubmitChecklistScreen> {
                   ),
                   const Divider(height: 20, color: Color(0xFFF1F5F9)),
 
-                  _buildMetaRow('Submitter Name', 'Juan Dela Cruz (Login ID)'),
+                  _buildMetaRow(
+                    'Submitter Name',
+                    widget.state != null
+                        ? '${widget.state!.currentUser.name} (${widget.state!.currentUser.employeeId})'
+                        : 'Staff Member',
+                  ),
                   const SizedBox(height: 6),
                   _buildMetaRow('Submission Date', submissionDateStr, isSystem: true),
                   const SizedBox(height: 10),

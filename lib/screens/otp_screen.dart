@@ -170,10 +170,10 @@ class _OtpScreenState extends State<OtpScreen> {
       } else {
         widget.state.loginWithPhone(
           phone: widget.phoneNumber,
-          name: widget.fullName ?? 'Juan Martinez',
-          role: widget.role ?? 'Store Operations Manager',
-          branch: widget.storeBranch ?? 'DayFresh Hypermarket #104 - City Center',
-          employeeId: widget.employeeId ?? 'DF-104-MGR',
+          name: widget.fullName ?? 'Staff Member',
+          role: widget.role ?? 'Staff',
+          branch: widget.storeBranch ?? '',
+          employeeId: widget.employeeId ?? '',
         );
       }
 

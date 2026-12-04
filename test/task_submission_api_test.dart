@@ -20,6 +20,12 @@ class MockStaffTaskApiService implements StaffApiService {
   }
 
   @override
+  Future<Map<String, dynamic>?> fetchDashboardSummary() async => null;
+
+  @override
+  Future<List<TaskItem>> fetchTasks({String? status, String? level}) async => [];
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 

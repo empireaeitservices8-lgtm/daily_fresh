@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/dashboard_summary_model.dart';
+import '../models/gm_api_models.dart';
 import '../models/operations_model.dart';
 import '../models/sm_hub_models.dart';
 import '../models/staff_checklist_model.dart';
@@ -10,6 +11,7 @@ import '../models/user_model.dart';
 import '../repositories/gm_repository.dart';
 import '../repositories/sm_repository.dart';
 import '../services/app_logger.dart';
+import '../services/dio_client.dart';
 import '../services/offline_sync_service.dart';
 import '../services/staff_api_service.dart';
 import '../services/token_storage_service.dart';
@@ -41,6 +43,7 @@ class AppState extends ChangeNotifier {
         gmRepository = gmRepository ?? GmRepository(),
         smRepository = smRepository ?? SmRepository() {
     this.apiService.onUnauthorized = _handleSessionExpired;
+    DioClient.instance.onUnauthorized = _handleSessionExpired;
   }
 
   // Module statuses for today
@@ -49,14 +52,13 @@ class AppState extends ChangeNotifier {
 
   DateTime _selectedDate = DateTime.now();
   int _currentNavIndex = 0;
-  int _unreadNotifications = 3;
+  int _unreadNotifications = 0;
   String _taskSearchQuery = '';
   String _submittedSearchQuery = '';
   int _submittedTabFilter = 0; // 0: All, 1: Today, 2: This Week
 
-  List<GmBranchInfo> _branches = List.from(GmBranchInfo.defaultBranches);
-  List<GmDepartmentInfo> _departments =
-      List.from(GmDepartmentInfo.defaultDepartments);
+  List<GmBranchInfo> _branches = [];
+  List<GmDepartmentInfo> _departments = [];
   bool _isLoadingBranches = false;
   String? _branchesError;
   bool _isLoadingDepartments = false;
@@ -70,198 +72,8 @@ class AppState extends ChangeNotifier {
   List<GmBranchInfo> get branches => List.unmodifiable(_branches);
   List<GmDepartmentInfo> get departments => List.unmodifiable(_departments);
 
-  // Initial Task dataset carefully aligned with the mockups and GM requirements
-  final List<TaskItem> _tasks = [
-    // --- Pending Tasks (5) ---
-    TaskItem(
-      id: 'task-1',
-      title: 'Stock Audit',
-      time: '10:00 AM',
-      priority: TaskPriority.high,
-      status: TaskStatus.pending,
-      description:
-          'Verify and record the current stock levels for all categories and ensure accuracy.',
-      branch: 'DayFresh Hypermarket #104 - City Center',
-      department: 'Inventory & Warehouse',
-      executionLevel: 'Mid-Level',
-      assignedTo: 'Suresh Kumar (Inventory Lead)',
-      assignedBy: 'Alexander Wright (GM)',
-      skuCount: 250,
-      discrepancyFound: true,
-      discrepancyDetails: '5 items with quantity mismatch',
-      actionsTaken: 'Corrected quantities and informed team',
-      photoUrls: [
-        'https://images.unsplash.com/photo-1578916171728-46686eac8d58?w=500&auto=format&fit=crop&q=60',
-        'https://images.unsplash.com/photo-1542838132-92c53300491e?w=500&auto=format&fit=crop&q=60',
-      ],
-      category: 'Inventory',
-    ),
-    TaskItem(
-      id: 'task-2',
-      title: 'Aged Stock Clearance',
-      time: '11:00 AM',
-      priority: TaskPriority.high,
-      status: TaskStatus.pending,
-      description:
-          'Check products nearing expiry date within 7 days and move to marked discount section.',
-      branch: 'DayFresh Hypermarket #104 - City Center',
-      department: 'Dry Grocery & Beverages',
-      executionLevel: 'Lower-Level',
-      assignedTo: 'Grocery Floor Associates Team',
-      assignedBy: 'Marcus Vance (SM)',
-      skuCount: 84,
-      discrepancyFound: false,
-      actionsTaken: 'Discount tags applied and shifted to front gondola',
-      photoUrls: [
-        'https://images.unsplash.com/photo-1583258292688-d0213dc5a3a8?w=500&auto=format&fit=crop&q=60',
-      ],
-      category: 'Merchandising',
-    ),
-    TaskItem(
-      id: 'task-3',
-      title: 'Display Re Arrangement',
-      time: '01:00 PM',
-      priority: TaskPriority.medium,
-      status: TaskStatus.pending,
-      description:
-          'Realign promotional snack aisle end-caps according to May marketing planogram.',
-      branch: 'DayFresh Supercenter - Edappally',
-      department: 'Sales and Operations',
-      executionLevel: 'Mid-Level',
-      assignedTo: 'Priya Nair (Sales Sup)',
-      assignedBy: 'Alexander Wright (GM)',
-      category: 'Floor Setup',
-    ),
-    TaskItem(
-      id: 'task-4',
-      title: 'FEFO Tracking',
-      time: '02:00 PM',
-      priority: TaskPriority.medium,
-      status: TaskStatus.pending,
-      description:
-          'First Expire First Out routine on Dairy, Chilled Beverages, and Prepared Salads.',
-      branch: 'DayFresh Flagship Store - Calicut',
-      department: 'Fresh Produce',
-      executionLevel: 'Lower-Level',
-      assignedTo: 'Produce Floor Associates Team',
-      assignedBy: 'Marcus Vance (SM)',
-      category: 'Fresh Food',
-    ),
-    TaskItem(
-      id: 'task-5',
-      title: 'Special Sales Target',
-      time: '04:00 PM',
-      priority: TaskPriority.low,
-      status: TaskStatus.pending,
-      description:
-          'Review hourly sales report against daily target for household essentials.',
-      branch: 'DayFresh Express - Trivandrum South',
-      department: 'Customer Relations (CRM)',
-      executionLevel: 'High-Level',
-      assignedTo: 'CRM Team (All Agents)',
-      assignedBy: 'Alexander Wright (GM)',
-      category: 'Sales Analytics',
-    ),
-
-    // --- Submitted Tasks (7) ---
-    TaskItem(
-      id: 'sub-1',
-      title: 'Stock Audit',
-      time: '09:45 AM',
-      priority: TaskPriority.high,
-      status: TaskStatus.submitted,
-      submittedAt: DateTime.now().subtract(const Duration(hours: 3)),
-      description:
-          'Verify and record the current stock levels for all categories and ensure accuracy.',
-      skuCount: 250,
-      discrepancyFound: false,
-      discrepancyDetails: '',
-      actionsTaken: 'Completed regular stock verification check',
-      photoUrls: const [],
-    ),
-    TaskItem(
-      id: 'sub-2',
-      title: 'Aged Stock Clearance',
-      time: '11:30 AM',
-      priority: TaskPriority.high,
-      status: TaskStatus.submitted,
-      submittedAt: DateTime.now().subtract(const Duration(hours: 2, minutes: 30)),
-      description:
-          'Check products nearing expiry date within 7 days and move to clearance.',
-      skuCount: 42,
-      discrepancyFound: false,
-      actionsTaken: 'Yellow tags affixed and logged in ERP',
-      photoUrls: const [],
-    ),
-    TaskItem(
-      id: 'sub-3',
-      title: 'Display Re Arrangement',
-      time: '01:15 PM',
-      priority: TaskPriority.medium,
-      status: TaskStatus.submitted,
-      submittedAt: DateTime.now().subtract(const Duration(hours: 2)),
-      description:
-          'Realign promotional snack aisle end-caps according to planogram.',
-      skuCount: 120,
-      discrepancyFound: false,
-      actionsTaken: 'Shelves wiped and header banners updated',
-      photoUrls: const [],
-    ),
-    TaskItem(
-      id: 'sub-4',
-      title: 'FEFO Tracking',
-      time: '02:45 PM',
-      priority: TaskPriority.medium,
-      status: TaskStatus.submitted,
-      submittedAt: DateTime.now().subtract(const Duration(hours: 1, minutes: 30)),
-      description:
-          'First Expire First Out routine on Dairy and Chilled Beverages.',
-      skuCount: 190,
-      discrepancyFound: false,
-      discrepancyDetails: '',
-      actionsTaken: 'Fronted short-dated cartons and notified floor staff',
-      photoUrls: const [],
-    ),
-    TaskItem(
-      id: 'sub-5',
-      title: 'Special Sales Target',
-      time: '04:30 PM',
-      priority: TaskPriority.low,
-      status: TaskStatus.submitted,
-      submittedAt: DateTime.now().subtract(const Duration(hours: 1)),
-      description: 'Review afternoon sales report against daily target.',
-      skuCount: 340,
-      discrepancyFound: false,
-      actionsTaken: 'Report printed and submitted to floor head',
-      photoUrls: const [],
-    ),
-    TaskItem(
-      id: 'sub-6',
-      title: 'CRM Addition',
-      time: '05:00 PM',
-      priority: TaskPriority.low,
-      status: TaskStatus.submitted,
-      submittedAt: DateTime.now().subtract(const Duration(minutes: 45)),
-      description: 'Customer loyalty program signup numbers consolidation.',
-      skuCount: 45,
-      discrepancyFound: false,
-      actionsTaken: 'Registered 45 loyalty members in CRM portal',
-      photoUrls: const [],
-    ),
-    TaskItem(
-      id: 'sub-7',
-      title: 'Cold Storage Inspection',
-      time: '08:15 AM',
-      priority: TaskPriority.high,
-      status: TaskStatus.submitted,
-      submittedAt: DateTime.now().subtract(const Duration(minutes: 15)),
-      description: 'Freezer and chiller unit temperature validation log.',
-      skuCount: 16,
-      discrepancyFound: false,
-      actionsTaken: 'Logged temperatures: Chiller 2.8°C, Freezer -19.2°C',
-      photoUrls: const [],
-    ),
-  ];
+  // Live tasks populated from backend APIs (zero dummy data)
+  final List<TaskItem> _tasks = [];
 
   // Getters
   bool get isAuthenticated => _isAuthenticated;
@@ -298,6 +110,18 @@ class AppState extends ChangeNotifier {
     if (_staffDashboardData != null) {
       return _staffDashboardData!.tasks.total;
     }
+    if (isStoreManager && _smDashboardData != null) {
+      final smModel = smSummaryModel;
+      if (smModel != null && smModel.operationalTaskPipeline.total > 0) {
+        return smModel.operationalTaskPipeline.total;
+      }
+      if (_smDashboardData!['tasks'] is Map && _smDashboardData!['tasks']['total'] is int) {
+        return _smDashboardData!['tasks']['total'] as int;
+      }
+      if (_smDashboardData!['total_tasks'] is int) {
+        return _smDashboardData!['total_tasks'] as int;
+      }
+    }
     if (_liveSummary?['tasks'] is Map &&
         _liveSummary!['tasks']['pending'] is int) {
       final p = _liveSummary!['tasks']['pending'] as int;
@@ -315,6 +139,17 @@ class AppState extends ChangeNotifier {
     if (_staffDashboardData != null) {
       return _staffDashboardData!.tasks.pending;
     }
+    if (isStoreManager && _smDashboardData != null) {
+      final smModel = smSummaryModel;
+      if (smModel != null &&
+          (_smDashboardData!.containsKey('operational_task_pipeline') ||
+              _smDashboardData!.containsKey('pending_tasks'))) {
+        return smModel.operationalTaskPipeline.pending;
+      }
+      if (_smDashboardData!['tasks'] is Map && _smDashboardData!['tasks']['pending'] is int) {
+        return _smDashboardData!['tasks']['pending'] as int;
+      }
+    }
     if (_liveSummary?['tasks'] is Map &&
         _liveSummary!['tasks']['pending'] is int) {
       return _liveSummary!['tasks']['pending'] as int;
@@ -329,13 +164,37 @@ class AppState extends ChangeNotifier {
   int get inProgressTasksCount => inProgressTasks.length;
   int get completedTasksCount => completedTasks.length;
 
-  int get overdueTasksCount => _liveSummary?['overdue_tasks'] is int
-      ? _liveSummary!['overdue_tasks'] as int
-      : overdueTasks.length;
+  int get overdueTasksCount {
+    if (isStoreManager && _smDashboardData != null) {
+      final smModel = smSummaryModel;
+      if (smModel != null &&
+          (_smDashboardData!.containsKey('operational_task_pipeline') ||
+              _smDashboardData!.containsKey('overdue_tasks'))) {
+        return smModel.operationalTaskPipeline.overdue;
+      }
+      if (_smDashboardData!['tasks'] is Map && _smDashboardData!['tasks']['overdue'] is int) {
+        return _smDashboardData!['tasks']['overdue'] as int;
+      }
+    }
+    return _liveSummary?['overdue_tasks'] is int
+        ? _liveSummary!['overdue_tasks'] as int
+        : overdueTasks.length;
+  }
 
   int get submittedTasksCount {
     if (_staffDashboardData != null) {
       return _staffDashboardData!.tasks.completed;
+    }
+    if (isStoreManager && _smDashboardData != null) {
+      final smModel = smSummaryModel;
+      if (smModel != null &&
+          (_smDashboardData!.containsKey('operational_task_pipeline') ||
+              _smDashboardData!.containsKey('completed_tasks'))) {
+        return smModel.operationalTaskPipeline.completed;
+      }
+      if (_smDashboardData!['tasks'] is Map && _smDashboardData!['tasks']['completed'] is int) {
+        return _smDashboardData!['tasks']['completed'] as int;
+      }
     }
     if (_liveSummary?['tasks'] is Map &&
         _liveSummary!['tasks']['completed'] is int) {
@@ -351,6 +210,19 @@ class AppState extends ChangeNotifier {
   int get progressPercentage {
     if (_staffDashboardData != null) {
       return _staffDashboardData!.tasks.progressPercentage;
+    }
+    if (isStoreManager && _smDashboardData != null) {
+      final smModel = smSummaryModel;
+      if (smModel != null && smModel.overallOverview.complianceRate.percentage > 0) {
+        return smModel.overallOverview.complianceRate.percentage.round();
+      }
+      if (_smDashboardData!['compliance_percentage'] is num) {
+        return (_smDashboardData!['compliance_percentage'] as num).round();
+      }
+      if (_smDashboardData!['compliance_rate'] is num) {
+        final raw = _smDashboardData!['compliance_rate'] as num;
+        return (raw <= 1.0 ? raw * 100 : raw).round();
+      }
     }
     if (_liveSummary?['compliance_percentage'] is num) {
       return (_liveSummary!['compliance_percentage'] as num).round();
@@ -418,6 +290,90 @@ class AppState extends ChangeNotifier {
   void setBiometricEnabled(bool value) {
     _biometricEnabled = value;
     notifyListeners();
+  }
+
+  bool _isUpdatingBiometric = false;
+  bool get isUpdatingBiometric => _isUpdatingBiometric;
+
+  /// Step 02: Check biometric status for current device (GET /auth/biometric/status/)
+  Future<bool> loadBiometricStatus() async {
+    try {
+      final deviceId = await TokenStorageService.instance.getOrCreateDeviceId();
+      final res = await apiService.fetchBiometricStatus(deviceId: deviceId);
+      final localKey = await TokenStorageService.instance.getBiometricKey();
+      if (res != null) {
+        final serverEnabled = res['enabled'] == true ||
+            res['is_enabled'] == true ||
+            res['registered'] == true ||
+            res['biometric_enabled'] == true;
+        _biometricEnabled = serverEnabled && (localKey != null && localKey.isNotEmpty);
+        notifyListeners();
+        return _biometricEnabled;
+      }
+      _biometricEnabled = localKey != null &&
+          localKey.isNotEmpty &&
+          await TokenStorageService.instance.getBiometricEnabledFlag();
+      notifyListeners();
+    } catch (e) {
+      AppLogger.w('⚠️ [BIOMETRIC] Status check failed: $e');
+    }
+    return _biometricEnabled;
+  }
+
+  /// Step 03: Enable biometric & save server biometric_key (POST /auth/biometric/register/)
+  Future<bool> enableBiometricWithApi() async {
+    _isUpdatingBiometric = true;
+    notifyListeners();
+    try {
+      final deviceId = await TokenStorageService.instance.getOrCreateDeviceId();
+      final deviceName = TokenStorageService.instance.getDeviceName();
+      final res = await apiService.registerBiometric(
+        deviceId: deviceId,
+        deviceName: deviceName,
+      );
+      if (res != null) {
+        final key = res['biometric_key']?.toString() ?? '';
+        if (key.isNotEmpty) {
+          await TokenStorageService.instance.saveBiometricCredential(
+            deviceId: res['device_id']?.toString() ?? deviceId,
+            biometricKey: key,
+          );
+          _biometricEnabled = true;
+          notifyListeners();
+          return true;
+        }
+      }
+    } catch (e) {
+      AppLogger.w('⚠️ [BIOMETRIC] Registration failed: $e');
+    } finally {
+      _isUpdatingBiometric = false;
+      notifyListeners();
+    }
+    return false;
+  }
+
+  /// Step 06: Disable biometric for current device (POST /auth/biometric/disable/)
+  Future<bool> disableBiometricWithApi({bool allDevices = false}) async {
+    _isUpdatingBiometric = true;
+    notifyListeners();
+    try {
+      final deviceId = allDevices
+          ? null
+          : await TokenStorageService.instance.getOrCreateDeviceId();
+      final ok = await apiService.disableBiometric(deviceId: deviceId);
+      if (ok) {
+        await TokenStorageService.instance.clearBiometricCredential();
+        _biometricEnabled = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      AppLogger.w('⚠️ [BIOMETRIC] Disable failed: $e');
+    } finally {
+      _isUpdatingBiometric = false;
+      notifyListeners();
+    }
+    return false;
   }
 
   void setPushNotifications(bool value) {
@@ -502,10 +458,9 @@ class AppState extends ChangeNotifier {
   void _handleSessionExpired() {
     if (!_isAuthenticated) return;
     AppLogger.w(
-        '⚠️ [SESSION EXPIRED] Session expired or rejected by server (401). Directing to login screen.');
+        '⚠️ [AUTH] JWT token rejected as expired/invalid (401). Prompting fresh login without clearing saved session.');
     _isAuthenticated = false;
     _currentNavIndex = 0;
-    TokenStorageService.instance.clearAuthSession(keepUsername: _rememberMe);
     notifyListeners();
   }
 
@@ -518,12 +473,10 @@ class AppState extends ChangeNotifier {
         return false;
       }
 
-      // Check if JWT token has expired locally
+      // If saved JWT token has expired, do not clear storage—just prompt login for a fresh token
       if (TokenStorageService.isJwtExpired(token)) {
         AppLogger.w(
-            '🔒 [AUTH] Saved JWT token is expired. Clearing storage session.');
-        await TokenStorageService.instance.clearAuthSession(keepUsername: true);
-        apiService.clearTokens();
+            '🔒 [AUTH] Saved JWT token has expired. Prompting login to obtain a fresh access token.');
         _isAuthenticated = false;
         notifyListeners();
         return false;
@@ -538,17 +491,17 @@ class AppState extends ChangeNotifier {
         _currentUser = savedUser;
       }
 
-      // Verify the token with the server via /auth/me/
+      _isAuthenticated = true;
+      _currentNavIndex = 0;
+      clearDemoTasks();
+      AppLogger.i(
+          '🚀 [AUTH] Auto-login restored from local storage for ${_currentUser.name} (${_currentUser.role})');
+
+      // Refresh profile from server in background if available
       final profile = await apiService.getStaffProfile();
       if (profile != null && profile.isNotEmpty) {
         final verifiedUser = UserModel.fromApi(profile);
         _currentUser = verifiedUser;
-        _isAuthenticated = true;
-        _currentNavIndex = 0;
-        clearDemoTasks();
-        AppLogger.i(
-            '🚀 [AUTH] Auto-login verified with server for ${_currentUser.name} (${_currentUser.role})');
-
         final refresh = apiService.refreshToken ?? '';
         await TokenStorageService.instance.saveAuthSession(
           accessToken: token,
@@ -556,31 +509,29 @@ class AppState extends ChangeNotifier {
           user: verifiedUser,
           username: verifiedUser.username,
         );
+      }
 
-        // Fetch dashboard summary and pending tasks
+      if (_currentUser.isGeneralManager) {
+        loadGmNotifications();
+        refreshGmMonitoringBranches();
+        refreshGmMonitoringDepartments();
+        refreshGmDashboard();
+      } else if (_currentUser.isStoreManager) {
+        loadGmNotifications();
+        refreshGmMonitoringBranches();
+        refreshGmMonitoringDepartments();
+        refreshSmDashboard();
+      } else {
         loadDashboardSummary();
         loadPendingTasks();
-
-        notifyListeners();
-        return true;
-      } else {
-        // Token was rejected with 401 or invalid on server
-        AppLogger.w(
-            '⚠️ [AUTH] Saved token rejected by server (401/invalid). Directing to login screen.');
-        await TokenStorageService.instance.clearAuthSession(keepUsername: true);
-        apiService.clearTokens();
-        _isAuthenticated = false;
-        notifyListeners();
-        return false;
       }
+
+      notifyListeners();
+      return true;
     } catch (e) {
       AppLogger.w('Auto-login error: $e');
     }
-    await TokenStorageService.instance.clearAuthSession(keepUsername: true);
-    apiService.clearTokens();
-    _isAuthenticated = false;
-    notifyListeners();
-    return false;
+    return _isAuthenticated;
   }
 
   void bypassAuthForDemo() {
@@ -632,6 +583,40 @@ class AppState extends ChangeNotifier {
   bool get isLoadingStaffChecklist => _isLoadingStaffChecklist;
   String? _staffChecklistError;
   String? get staffChecklistError => _staffChecklistError;
+
+  Map<String, dynamic>? _staffDisplayUpdates;
+  Map<String, dynamic>? get staffDisplayUpdates => _staffDisplayUpdates;
+  Map<String, dynamic>? _staffDailyOperations;
+  Map<String, dynamic>? get staffDailyOperations => _staffDailyOperations;
+  Map<String, dynamic>? _staffArrearsReport;
+  Map<String, dynamic>? get staffArrearsReport => _staffArrearsReport;
+  Map<String, dynamic>? _staffChecklistTemplate;
+  Map<String, dynamic>? get staffChecklistTemplate => _staffChecklistTemplate;
+  List<Map<String, dynamic>> _staffChecklistsPending = [];
+  List<Map<String, dynamic>> get staffChecklistsPending =>
+      List.unmodifiable(_staffChecklistsPending);
+  List<Map<String, dynamic>> _staffChecklistsCompleted = [];
+  List<Map<String, dynamic>> get staffChecklistsCompleted =>
+      List.unmodifiable(_staffChecklistsCompleted);
+  List<Map<String, dynamic>> _staffChecklistsArrears = [];
+  List<Map<String, dynamic>> get staffChecklistsArrears =>
+      List.unmodifiable(_staffChecklistsArrears);
+  List<Map<String, dynamic>> _staffRegisterTypes = [];
+  List<Map<String, dynamic>> get staffRegisterTypes =>
+      List.unmodifiable(_staffRegisterTypes);
+  List<Map<String, dynamic>> _staffRegisterSubmissions = [];
+  List<Map<String, dynamic>> get staffRegisterSubmissions =>
+      List.unmodifiable(_staffRegisterSubmissions);
+  List<Map<String, dynamic>> _staffSectionArrangements = [];
+  List<Map<String, dynamic>> get staffSectionArrangements =>
+      List.unmodifiable(_staffSectionArrangements);
+  List<Map<String, dynamic>> _staffBranches = [];
+  List<Map<String, dynamic>> get staffBranches =>
+      List.unmodifiable(_staffBranches);
+  List<Map<String, dynamic>> _staffDepartments = [];
+  List<Map<String, dynamic>> get staffDepartments =>
+      List.unmodifiable(_staffDepartments);
+
   LoginResponseRecord? get lastLoginResponse => apiService.lastLoginResponse;
 
   Future<LoginResponseRecord> callLoginApiOnly({
@@ -649,9 +634,46 @@ class AppState extends ChangeNotifier {
     clearDemoTasks();
 
     if (user.isGeneralManager) {
+      _branches = [];
+      _departments = [];
+      _gmNotifications = [];
+      _unreadNotifications = 0;
+      _gmDashboardData = null;
+      _gmDashboardError = null;
+      loadGmNotifications();
       refreshGmMonitoringBranches();
       refreshGmMonitoringDepartments();
       refreshGmDashboard();
+    } else if (user.isStoreManager) {
+      _branches = [];
+      _departments = [];
+      _gmNotifications = [];
+      _unreadNotifications = 0;
+      _smDashboardData = null;
+      _smDashboardError = null;
+      _smStaffList = [];
+      _smArrearsList = [];
+      loadGmNotifications();
+      refreshGmMonitoringBranches();
+      refreshGmMonitoringDepartments();
+      refreshSmDashboard();
+    } else {
+      _gmNotifications = [];
+      _unreadNotifications = 0;
+      _staffDashboardData = null;
+      _liveSummary = null;
+      _staffChecklistData = null;
+      _staffDisplayUpdates = null;
+      _staffDailyOperations = null;
+      _staffArrearsReport = null;
+      _staffChecklistTemplate = null;
+      _staffChecklistsPending = [];
+      _staffChecklistsCompleted = [];
+      _staffChecklistsArrears = [];
+      _staffRegisterTypes = [];
+      _staffRegisterSubmissions = [];
+      _staffSectionArrangements = [];
+      loadStaffAllApis();
     }
 
     notifyListeners();
@@ -680,7 +702,8 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
-  Future<StaffChecklistResponseModel?> loadStaffChecklist({bool forceRefresh = false}) async {
+  Future<StaffChecklistResponseModel?> loadStaffChecklist(
+      {bool forceRefresh = false}) async {
     if (_isLoadingStaffChecklist && !forceRefresh) return _staffChecklistData;
     _isLoadingStaffChecklist = true;
     _staffChecklistError = null;
@@ -699,7 +722,8 @@ class AppState extends ChangeNotifier {
             role: p.role,
           );
         }
-        AppLogger.i('🏬 [APP STATE] Loaded staff checklist overview (${_staffChecklistData!.checklistItems.length} items)');
+        AppLogger.i(
+            '🏬 [APP STATE] Loaded staff checklist overview (${_staffChecklistData!.checklistItems.length} items)');
         return _staffChecklistData;
       }
     } catch (e) {
@@ -714,12 +738,22 @@ class AppState extends ChangeNotifier {
 
   Future<Map<String, dynamic>?> loadDashboardSummary() async {
     try {
-      final summary = await apiService.fetchDashboardSummary();
-      if (summary != null) {
-        _liveSummary = summary;
-        if (StaffDashboardModel.isStaffDashboardJson(summary)) {
-          _staffDashboardData = StaffDashboardModel.fromJson(summary);
-          if (summary['profile'] is Map<String, dynamic>) {
+      Map<String, dynamic>? staffDash;
+      Map<String, dynamic>? summary;
+      try {
+        staffDash = await apiService.fetchStaffDashboard();
+      } catch (_) {}
+      summary = await apiService.fetchDashboardSummary();
+
+      final chosen =
+          (staffDash != null && StaffDashboardModel.isStaffDashboardJson(staffDash))
+              ? staffDash
+              : (summary ?? staffDash);
+      if (chosen != null) {
+        _liveSummary = summary ?? chosen;
+        if (StaffDashboardModel.isStaffDashboardJson(chosen)) {
+          _staffDashboardData = StaffDashboardModel.fromJson(chosen);
+          if (chosen['profile'] is Map<String, dynamic>) {
             final p = _staffDashboardData!.profile;
             _currentUser = _currentUser.copyWith(
               name: p.name,
@@ -730,13 +764,209 @@ class AppState extends ChangeNotifier {
           }
         }
         notifyListeners();
-        return summary;
+        return chosen;
       }
     } catch (e) {
       AppLogger.w(
-          'Failed to load dashboard summary from /dashboard/summary/: $e');
+          'Failed to load dashboard summary from /staff/dashboard/ or /dashboard/summary/: $e');
     }
     return null;
+  }
+
+  Future<Map<String, dynamic>?> loadStaffDisplayUpdates() async {
+    final res = await apiService.fetchStaffDisplayUpdates();
+    if (res != null) {
+      _staffDisplayUpdates = res;
+      notifyListeners();
+    }
+    return res;
+  }
+
+  Future<Map<String, dynamic>?> loadStaffDailyOperations() async {
+    final res = await apiService.fetchStaffDailyOperations();
+    if (res != null) {
+      _staffDailyOperations = res;
+      notifyListeners();
+    }
+    return res;
+  }
+
+  Future<Map<String, dynamic>?> loadStaffArrearsReport() async {
+    final res = await apiService.fetchStaffArrearsReport();
+    if (res != null) {
+      _staffArrearsReport = res;
+      notifyListeners();
+    }
+    return res;
+  }
+
+  Future<void> loadStaffChecklistsAndTemplate() async {
+    final results = await Future.wait([
+      apiService.fetchChecklistTemplate(),
+      apiService.fetchChecklists(tab: 'pending'),
+      apiService.fetchChecklists(tab: 'completed'),
+      apiService.fetchChecklists(tab: 'arrears'),
+    ]);
+    final tpl = results[0] as Map<String, dynamic>?;
+    if (tpl != null) _staffChecklistTemplate = tpl;
+    _staffChecklistsPending = results[1] as List<Map<String, dynamic>>;
+    _staffChecklistsCompleted = results[2] as List<Map<String, dynamic>>;
+    _staffChecklistsArrears = results[3] as List<Map<String, dynamic>>;
+    notifyListeners();
+  }
+
+  Future<Map<String, dynamic>?> createTodayChecklistWithApi() async {
+    final created = await apiService.createTodayStaffChecklist();
+    if (created != null) {
+      await loadStaffChecklist(forceRefresh: true);
+      await loadStaffChecklistsAndTemplate();
+    }
+    return created;
+  }
+
+  Future<bool> submitChecklistWithApi({
+    required String checklistId,
+    required Map<String, dynamic> data,
+  }) async {
+    final ok = await apiService.submitChecklist(
+      checklistId: checklistId,
+      data: data,
+    );
+    if (ok) {
+      await Future.wait([
+        loadStaffChecklist(forceRefresh: true),
+        loadStaffChecklistsAndTemplate(),
+        loadDashboardSummary(),
+      ]);
+    }
+    return ok;
+  }
+
+  Future<List<Map<String, dynamic>>> loadSectionArrangementsWithApi({
+    String? date,
+  }) async {
+    final list = await apiService.fetchSectionArrangements(
+      branch: _currentUser.branchId ?? 0,
+      date: date,
+    );
+    _staffSectionArrangements = list;
+    notifyListeners();
+    return list;
+  }
+
+  Future<bool> submitDisplayArrangementWithApi({
+    required List<String> departments,
+    List<String> imagePaths = const [],
+    String? date,
+  }) async {
+    final targetDate = date ?? DateFormat('yyyy-MM-dd').format(_selectedDate);
+    final branchId = _currentUser.branchId ?? 1;
+    final res = await apiService.createSectionArrangement(
+      branchId: branchId,
+      date: targetDate,
+      departments: departments,
+      imagePaths: imagePaths,
+    );
+    if (res != null) {
+      final arrId = res['id'];
+      if (arrId != null && imagePaths.isNotEmpty) {
+        await apiService.uploadSectionArrangementImages(
+          arrangementId: arrId,
+          imagePaths: imagePaths,
+        );
+      }
+      _sectionArrangementSubmittedToday = true;
+      await loadSectionArrangementsWithApi(date: targetDate);
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> loadRegistersWithApi() async {
+    final results = await Future.wait([
+      apiService.fetchRegisterTypes(),
+      apiService.fetchRegisterSubmissions(),
+    ]);
+    _staffRegisterTypes = results[0];
+    _staffRegisterSubmissions = results[1];
+    notifyListeners();
+  }
+
+  Future<bool> submitRegisterWithApi({
+    required dynamic registerTypeId,
+    required Map<String, dynamic> summaryNumbers,
+    List<String> filePaths = const [],
+    String? date,
+  }) async {
+    final targetDate = date ?? DateFormat('yyyy-MM-dd').format(_selectedDate);
+    final payload = <String, dynamic>{
+      'date': targetDate,
+      'branch': (_currentUser.branchId ?? 1).toString(),
+      'department': (_currentUser.departmentId ?? 1).toString(),
+      'register_type': registerTypeId.toString(),
+      'submitter': (_currentUser.id ?? 1).toString(),
+      'images': <String>[],
+      'summary_numbers': summaryNumbers,
+    };
+    final created = await apiService.createRegisterSubmission(data: payload);
+    if (created != null) {
+      final subId = created['id'];
+      if (subId != null && filePaths.isNotEmpty) {
+        await apiService.uploadRegisterImages(
+          registerSubmissionId: subId,
+          filePaths: filePaths,
+        );
+      }
+      _sectionRegistersUploadedToday = true;
+      await loadRegistersWithApi();
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  Future<bool> submitTaskProofWithApi({
+    required String taskId,
+    required String details,
+    List<String> files = const [],
+  }) async {
+    final ok = await apiService.submitTaskProof(
+      taskId: taskId,
+      details: details,
+      files: files,
+    );
+    if (ok) {
+      await Future.wait([
+        loadPendingTasks(),
+        loadTasksByStatus(status: 'completed'),
+        loadDashboardSummary(),
+      ]);
+    }
+    return ok;
+  }
+
+  Future<Map<String, dynamic>?> loadStaffTaskSubmissionDetail(
+      dynamic taskId) async {
+    return await apiService.fetchStaffTaskSubmission(taskId);
+  }
+
+  Future<void> loadStaffMasterContext() async {
+    final results = await Future.wait([
+      apiService.fetchMyBranches(),
+      apiService.fetchMyDepartments(),
+      if (_currentUser.id != null)
+        apiService.fetchOwnUserRecord(_currentUser.id!)
+      else
+        Future<Map<String, dynamic>?>.value(null),
+    ]);
+    _staffBranches = results[0] as List<Map<String, dynamic>>;
+    _staffDepartments = results[1] as List<Map<String, dynamic>>;
+    final ownUser = results[2] as Map<String, dynamic>?;
+    if (ownUser != null && ownUser.isNotEmpty) {
+      _currentUser = UserModel.fromApi(ownUser);
+    }
+    notifyListeners();
   }
 
   bool _isLoadingPendingTasks = false;
@@ -834,20 +1064,49 @@ class AppState extends ChangeNotifier {
     return await proceedWithAuthenticatedUser(user);
   }
 
+  /// Step 04 & 05: Passwordless Biometric Login + /auth/me/ verification
+  Future<UserModel> loginWithBiometricApi() async {
+    final deviceId = await TokenStorageService.instance.getOrCreateDeviceId();
+    final biometricKey = await TokenStorageService.instance.getBiometricKey();
+    if (biometricKey == null || biometricKey.isEmpty) {
+      throw Exception(
+        'Biometric login is not registered on this device. Please sign in with your password and enable Biometric Login in Profile.',
+      );
+    }
+
+    final rec = await apiService.loginWithBiometric(
+      deviceId: deviceId,
+      biometricKey: biometricKey,
+    );
+    if (!rec.isSuccess || rec.user == null) {
+      throw Exception(
+        rec.errorMessage ?? 'Biometric authentication failed on server.',
+      );
+    }
+
+    _biometricEnabled = true;
+    final verifiedUser = await loadUserProfileFromApi() ?? rec.user!;
+    return await proceedWithAuthenticatedUser(verifiedUser);
+  }
+
   Future<void> loadStaffAllApis() async {
     try {
-      // Step 2: Dashboard & Notifications
-      final summary = await apiService.fetchDashboardSummary();
-      if (summary != null) {
-        _liveSummary = summary;
-      }
+      // Folder 02: Staff Dashboard & Operations
+      await loadDashboardSummary();
+      await loadStaffChecklist();
+      await Future.wait([
+        loadStaffDisplayUpdates(),
+        loadStaffDailyOperations(),
+        loadStaffArrearsReport(),
+      ]);
 
+      // Folder 06: Notifications & Master Context
       final notifs = await apiService.fetchNotifications();
-      if (notifs.isNotEmpty) {
-        _unreadNotifications = notifs.length;
-      }
+      _gmNotifications = notifs;
+      _unreadNotifications = notifs.where((n) => n['is_read'] != true).length;
+      await loadStaffMasterContext();
 
-      // Step 4: Random Tasks (Pending & Completed)
+      // Folder 03: Assigned Tasks (Pending & Completed)
       final liveTasks =
           await apiService.getStaffTasks(employeeId: _currentUser.employeeId);
       if (liveTasks.isNotEmpty) {
@@ -861,22 +1120,15 @@ class AppState extends ChangeNotifier {
         }
       }
 
-      // Step 3: Daily Checklists
-      await apiService.fetchChecklistTemplate();
-      await apiService.fetchPendingChecklists();
+      // Folder 04: Daily SOP Checklists & Templates
+      await loadStaffChecklistsAndTemplate();
 
-      // Step 6: Register Updates (Module 9)
-      await apiService.fetchRegisterTypes();
-      await apiService.fetchRegisterSubmissions();
-
-      // Step 5: Section Arrangement Photos (Module 8)
-      await apiService.fetchSectionArrangements(
-        branch: 1,
-        date:
-            '${_selectedDate.year}-${_selectedDate.month.toString().padLeft(2, '0')}-${_selectedDate.day.toString().padLeft(2, '0')}',
-      );
-    } catch (_) {
-      // Graceful offline fallback
+      // Folder 05: Section Arrangements & Registers
+      await loadRegistersWithApi();
+      await loadSectionArrangementsWithApi();
+      notifyListeners();
+    } catch (e) {
+      AppLogger.w('⚠️ [STAFF INIT] Error loading staff APIs: $e');
     }
   }
 
@@ -889,12 +1141,23 @@ class AppState extends ChangeNotifier {
         u.startsWith('gm') ||
         u.contains('gm@')) {
       _currentUser = UserModel.defaultGM;
+      clearDemoTasks();
+      _branches = [];
+      _departments = [];
+      _gmDashboardData = null;
     } else if (u == 'sm' ||
+        u == 'dm' ||
         u == 'storemanager' ||
         u.contains('store') ||
         u.startsWith('sm') ||
-        u.contains('sm@')) {
+        u.startsWith('dm') ||
+        u.contains('sm@') ||
+        u.contains('dm@')) {
       _currentUser = UserModel.defaultSM;
+      clearDemoTasks();
+      _branches = [];
+      _departments = [];
+      _smDashboardData = null;
     } else {
       _currentUser = UserModel.defaultStaff;
     }
@@ -907,8 +1170,16 @@ class AppState extends ChangeNotifier {
   void switchUserRole(UserRole role) {
     if (role == UserRole.generalManager) {
       _currentUser = UserModel.defaultGM;
+      clearDemoTasks();
+      _branches = [];
+      _departments = [];
+      _gmDashboardData = null;
     } else if (role == UserRole.storeManager) {
       _currentUser = UserModel.defaultSM;
+      clearDemoTasks();
+      _branches = [];
+      _departments = [];
+      _smDashboardData = null;
     } else {
       _currentUser = UserModel.defaultStaff;
     }
@@ -963,35 +1234,28 @@ class AppState extends ChangeNotifier {
     if (branchName == null || branchName.isEmpty) {
       return _currentUser.branchId ?? 1;
     }
-    final lower = branchName.toLowerCase();
-    if (lower.contains('uttar') ||
-        lower.contains('ut001') ||
-        lower.contains('104') ||
-        lower.contains('city')) {
-      return 1;
-    }
-    if (lower.contains('kerala') ||
-        lower.contains('kl002') ||
-        lower.contains('105') ||
-        lower.contains('edappally')) {
-      return 2;
-    }
-    if (lower.contains('calicut') ||
-        lower.contains('106') ||
-        lower.contains('flagship')) {
-      return 3;
-    }
-    if (lower.contains('trivandrum') || lower.contains('107')) {
-      return 4;
+    final lower = branchName.toLowerCase().trim();
+    for (final mb in _masterBranches) {
+      final name = mb['name']?.toString().toLowerCase().trim() ?? '';
+      final code = mb['code']?.toString().toLowerCase().trim() ?? '';
+      final id = mb['id'] is int
+          ? mb['id'] as int
+          : int.tryParse(mb['id']?.toString() ?? '');
+      if (id != null &&
+          id > 0 &&
+          (name == lower || code == lower || lower.contains(name))) {
+        return id;
+      }
     }
     for (final b in _branches) {
-      if (b.name.toLowerCase() == lower ||
-          (b.branchCode != null && b.branchCode!.toLowerCase() == lower) ||
-          b.id.toLowerCase() == lower ||
-          b.location.toLowerCase() == lower) {
-        return b.numericId > 0
-            ? b.numericId
-            : (int.tryParse(b.id.replaceAll('br-', '')) ?? 1);
+      if (b.name.toLowerCase().trim() == lower ||
+          (b.branchCode != null &&
+              b.branchCode!.toLowerCase().trim() == lower) ||
+          b.id.toLowerCase().trim() == lower ||
+          b.location.toLowerCase().trim() == lower) {
+        if (b.numericId > 0) return b.numericId;
+        final parsed = int.tryParse(b.id.replaceAll('br-', ''));
+        if (parsed != null && parsed > 0) return parsed;
       }
     }
     return _currentUser.branchId ?? 1;
@@ -1002,32 +1266,21 @@ class AppState extends ChangeNotifier {
     if (deptName == null || deptName.isEmpty) {
       return _currentUser.departmentId ?? 1;
     }
-    final lower = deptName.toLowerCase();
-    if (lower.contains('inventory') || lower.contains('warehouse')) {
-      return 1;
-    }
-    if (lower.contains('store')) {
-      return 2;
-    }
-    if (lower.contains('sales') || lower.contains('operation')) {
-      return 3;
-    }
-    if (lower.contains('produce')) {
-      return 4;
-    }
-    if (lower.contains('dairy') || lower.contains('chilled')) {
-      return 5;
-    }
-    if (lower.contains('meat') || lower.contains('butcher')) {
-      return 6;
-    }
-    if (lower.contains('bakery')) {
-      return 7;
+    final lower = deptName.toLowerCase().trim();
+    for (final md in _masterDepartments) {
+      final name = md['name']?.toString().toLowerCase().trim() ?? '';
+      final id = md['id'] is int
+          ? md['id'] as int
+          : int.tryParse(md['id']?.toString() ?? '');
+      if (id != null && id > 0 && (name == lower || lower.contains(name))) {
+        return id;
+      }
     }
     for (final d in _departments) {
-      if (d.name.toLowerCase() == lower ||
-          d.id.toLowerCase() == lower) {
-        return int.tryParse(d.id.replaceAll('dept-', '')) ?? 1;
+      if (d.name.toLowerCase().trim() == lower ||
+          d.id.toLowerCase().trim() == lower) {
+        final parsed = int.tryParse(d.id.replaceAll('dept-', ''));
+        if (parsed != null && parsed > 0) return parsed;
       }
     }
     return _currentUser.departmentId ?? 1;
@@ -1037,17 +1290,44 @@ class AppState extends ChangeNotifier {
   bool _isLoadingGmDashboard = false;
   String? _gmDashboardError;
   Map<String, dynamic>? _gmDashboardData;
+  Map<String, dynamic>? _gmOperationsHub;
+  List<GmAssignableUser> _assignableUsers = [];
+  List<GmUserRecord> _gmUsers = [];
+  List<Map<String, dynamic>> _masterBranches = [];
+  List<Map<String, dynamic>> _masterDepartments = [];
+  List<Map<String, dynamic>> _gmNotifications = [];
+  bool _isLoadingNotifications = false;
+  List<GmExportJob> _gmExportJobs = [];
+  Map<String, dynamic>? _gmComplianceMatrix;
+  List<Map<String, dynamic>> _gmTaskAnalytics = [];
+  List<Map<String, dynamic>> _gmChecklistAnalytics = [];
+  bool _isLoadingGmAnalytics = false;
   String _gmLevelFilter = 'All';
 
   bool get isLoadingGmDashboard => _isLoadingGmDashboard;
   String? get gmDashboardError => _gmDashboardError;
   Map<String, dynamic>? get gmDashboardData => _gmDashboardData;
-  DashboardSummaryModel? get gmSummaryModel =>
-      _gmDashboardData != null ? DashboardSummaryModel.fromJson(_gmDashboardData!) : null;
-  DashboardSummaryModel? get smSummaryModel =>
-      _smDashboardData != null ? DashboardSummaryModel.fromJson(_smDashboardData!) : null;
-  DashboardSummaryModel? get staffSummaryModel =>
-      _liveSummary != null ? DashboardSummaryModel.fromJson(_liveSummary!) : null;
+  Map<String, dynamic>? get gmOperationsHub => _gmOperationsHub;
+  List<GmAssignableUser> get assignableUsers => _assignableUsers;
+  List<GmUserRecord> get gmUsers => _gmUsers;
+  List<Map<String, dynamic>> get masterBranches => _masterBranches;
+  List<Map<String, dynamic>> get masterDepartments => _masterDepartments;
+  List<Map<String, dynamic>> get gmNotifications => _gmNotifications;
+  bool get isLoadingNotifications => _isLoadingNotifications;
+  List<GmExportJob> get gmExportJobs => _gmExportJobs;
+  Map<String, dynamic>? get gmComplianceMatrix => _gmComplianceMatrix;
+  List<Map<String, dynamic>> get gmTaskAnalytics => _gmTaskAnalytics;
+  List<Map<String, dynamic>> get gmChecklistAnalytics => _gmChecklistAnalytics;
+  bool get isLoadingGmAnalytics => _isLoadingGmAnalytics;
+  DashboardSummaryModel? get gmSummaryModel => _gmDashboardData != null
+      ? DashboardSummaryModel.fromJson(_gmDashboardData!)
+      : null;
+  DashboardSummaryModel? get smSummaryModel => _smDashboardData != null
+      ? DashboardSummaryModel.fromJson(_smDashboardData!)
+      : null;
+  DashboardSummaryModel? get staffSummaryModel => _liveSummary != null
+      ? DashboardSummaryModel.fromJson(_liveSummary!)
+      : null;
   String get gmLevelFilter => _gmLevelFilter;
 
   void setGmLevelFilter(String level) {
@@ -1055,21 +1335,44 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> refreshGmDashboard({bool forceRefresh = false}) async {
+  Future<void> refreshGmDashboard({
+    bool forceRefresh = false,
+    dynamic branch,
+    dynamic department,
+    String? date,
+  }) async {
+    clearDemoTasks();
     _isLoadingGmDashboard = true;
     _gmDashboardError = null;
     notifyListeners();
 
     try {
-      final summary = await gmRepository.fetchDashboardSummary();
-      _gmDashboardData = summary;
+      final results = await Future.wait([
+        gmRepository.fetchDashboardSummary(
+          branch: branch,
+          department: department,
+          date: date,
+        ),
+        gmRepository.fetchTasks(
+          level: _gmLevelFilter == 'All' ? null : _gmLevelFilter,
+        ),
+      ]);
 
-      // Load tasks from GM API via Dio
-      final apiTasks = await gmRepository.fetchTasks(
-        level: _gmLevelFilter == 'All' ? null : _gmLevelFilter,
-      );
+      final summary = results[0] as Map<String, dynamic>?;
+      final apiTasks = results[1] as List<TaskItem>;
 
-      if (apiTasks.isNotEmpty) {
+      if (summary != null) {
+        _gmDashboardData = summary;
+      } else {
+        _gmDashboardData = null;
+        _gmDashboardError = 'Failed to load executive metrics from API.';
+      }
+
+      if (_gmLevelFilter == 'All') {
+        _tasks
+          ..clear()
+          ..addAll(apiTasks);
+      } else {
         for (final newTask in apiTasks) {
           final existingIdx = _tasks.indexWhere(
             (t) =>
@@ -1083,14 +1386,149 @@ class AppState extends ChangeNotifier {
           }
         }
       }
+
+      // Sync master data cleanly in background from API
+      gmRepository.fetchMasterBranches().then((list) {
+        _masterBranches = list;
+        if (_branches.isEmpty && list.isNotEmpty) {
+          _branches = list.map(GmBranchInfo.fromApiJson).toList();
+        }
+        notifyListeners();
+      });
+      gmRepository.fetchMasterDepartments().then((list) {
+        _masterDepartments = list;
+        if (_departments.isEmpty && list.isNotEmpty) {
+          _departments = list.map(GmDepartmentInfo.fromApiJson).toList();
+        }
+        notifyListeners();
+      });
     } catch (e) {
       AppLogger.w('⚠️ [GM DASHBOARD] Failed to refresh: $e');
+      _gmDashboardData = null;
       _gmDashboardError =
           'Failed to load executive metrics. Please check network.';
     } finally {
       _isLoadingGmDashboard = false;
       notifyListeners();
     }
+  }
+
+  Future<void> loadGmAnalytics() async {
+    _isLoadingGmAnalytics = true;
+    notifyListeners();
+    try {
+      final results = await Future.wait([
+        gmRepository.fetchComplianceMatrix(),
+        gmRepository.fetchTaskAnalyticsReports(),
+        gmRepository.fetchChecklistAnalytics(),
+        gmRepository.fetchExportJobs(),
+      ]);
+      _gmComplianceMatrix = results[0] as Map<String, dynamic>?;
+      _gmTaskAnalytics = results[1] as List<Map<String, dynamic>>;
+      _gmChecklistAnalytics = results[2] as List<Map<String, dynamic>>;
+      _gmExportJobs = results[3] as List<GmExportJob>;
+    } catch (e) {
+      AppLogger.w('⚠️ [GM ANALYTICS] Failed to load analytics from API: $e');
+    } finally {
+      _isLoadingGmAnalytics = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> refreshGmOperationsHub() async {
+    try {
+      final hub = await gmRepository.fetchOperationsHub();
+      if (hub != null) {
+        _gmOperationsHub = hub;
+        notifyListeners();
+      }
+    } catch (e) {
+      AppLogger.w('⚠️ [GM HUB] Error loading operations hub: $e');
+    }
+  }
+
+  Future<List<GmAssignableUser>> loadGmAssignableUsers({
+    dynamic branch,
+    dynamic department,
+    String? level,
+  }) async {
+    final users = await gmRepository.fetchAssignableUsers(
+      branch: branch,
+      department: department,
+      level: level,
+    );
+    _assignableUsers = users;
+    notifyListeners();
+    return users;
+  }
+
+  Future<List<GmUserRecord>> loadGmUsers({int? page}) async {
+    final users = await gmRepository.fetchUsers(page: page);
+    _gmUsers = users;
+    notifyListeners();
+    return users;
+  }
+
+  Future<void> loadGmNotifications() async {
+    _isLoadingNotifications = true;
+    notifyListeners();
+    try {
+      final list = (_currentUser.isStaff && _isAuthenticated)
+          ? await apiService.fetchNotifications()
+          : await gmRepository.fetchNotifications();
+      _gmNotifications = list;
+      _unreadNotifications = list.where((n) => n['is_read'] != true).length;
+    } catch (e) {
+      AppLogger.w('⚠️ [NOTIFICATIONS] Error loading notifications: $e');
+    } finally {
+      _isLoadingNotifications = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> markNotificationReadWithApi(dynamic id) async {
+    final ok = (_currentUser.isStaff && _isAuthenticated)
+        ? await apiService.markNotificationAsRead(id.toString())
+        : await gmRepository.markNotificationRead(id);
+    if (ok) {
+      for (final n in _gmNotifications) {
+        if (n['id']?.toString() == id.toString()) {
+          n['is_read'] = true;
+        }
+      }
+      _unreadNotifications =
+          _gmNotifications.where((n) => n['is_read'] != true).length;
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  Future<bool> markAllNotificationsReadWithApi() async {
+    final ok = (_currentUser.isStaff && _isAuthenticated)
+        ? await apiService.markAllNotificationsRead()
+        : await gmRepository.markAllNotificationsRead();
+    _unreadNotifications = 0;
+    for (final n in _gmNotifications) {
+      n['is_read'] = true;
+    }
+    notifyListeners();
+    return ok;
+  }
+
+  Future<bool> changePasswordWithApi({
+    required String oldPassword,
+    required String newPassword,
+  }) async {
+    if (_currentUser.isStaff && _isAuthenticated) {
+      return await apiService.changePassword(
+        oldPassword: oldPassword,
+        newPassword: newPassword,
+      );
+    }
+    return await gmRepository.changePassword(
+      oldPassword: oldPassword,
+      newPassword: newPassword,
+    );
   }
 
   Future<void> refreshGmMonitoringBranches() async {
@@ -1102,6 +1540,7 @@ class AppState extends ChangeNotifier {
       _branches = list;
     } catch (e) {
       AppLogger.w('⚠️ [GM MONITORING] Error fetching branches: $e');
+      _branches = [];
       _branchesError = 'Failed to load branches from API.';
     } finally {
       _isLoadingBranches = false;
@@ -1118,6 +1557,7 @@ class AppState extends ChangeNotifier {
       _departments = list;
     } catch (e) {
       AppLogger.w('⚠️ [GM MONITORING] Error fetching departments: $e');
+      _departments = [];
       _departmentsError = 'Failed to load department SOP metrics.';
     } finally {
       _isLoadingDepartments = false;
@@ -1163,79 +1603,181 @@ class AppState extends ChangeNotifier {
     required DateTime deadline,
     int? branchId,
     int? departmentId,
+    int? assigneeId,
     TaskPriority priority = TaskPriority.high,
   }) async {
+    final bool isAllBranches = branch.toLowerCase().contains('all branch');
+    final bool isAllDepts = department.toLowerCase().contains('all department');
     final int resolvedBranchId = resolveBranchId(branch, defaultId: branchId);
     final int resolvedDepartmentId =
         resolveDepartmentId(department, defaultId: departmentId);
 
-    // 1. Optimistically insert into local state immediately
-    final tempTask = createTaskByGM(
-      branch: branch,
-      title: title,
-      details: details,
-      targetExecutionDate: targetExecutionDate,
-      deadline: deadline,
-      department: department,
-      executionLevel: executionLevel,
-      assignedTo: assignedTo,
-      priority: priority,
-      branchId: resolvedBranchId,
-      departmentId: resolvedDepartmentId,
-    );
-
-    // 2. Transmit via Dio client matching POST /tasks/ payload
+    // Transmit via Dio client matching POST /api/v1/tasks/ payload
     try {
-      final String levelKey = executionLevel.toLowerCase().contains('high')
-          ? 'high_level'
-          : (executionLevel.toLowerCase().contains('lower') ||
-                  executionLevel.toLowerCase().contains('low')
-              ? 'lower_level'
-              : 'mid_level');
+      final String levelKey = executionLevel.toLowerCase().contains('lower') ||
+              executionLevel.toLowerCase().contains('low')
+          ? 'lower_level'
+          : 'mid_level';
 
-      final payload = {
-        'branch': resolvedBranchId,
-        'department': resolvedDepartmentId,
+      final payload = <String, dynamic>{
+        'branch': isAllBranches ? 'all' : resolvedBranchId,
+        'department': isAllDepts ? 'all' : resolvedDepartmentId,
         'name': title,
         'details': details,
         'target_date': DateFormat('yyyy-MM-dd').format(targetExecutionDate),
         'deadline': deadline.toUtc().toIso8601String(),
         'level': levelKey,
-        'status': 'pending',
+        if (assigneeId != null &&
+            assigneeId > 0 &&
+            !isAllBranches &&
+            !isAllDepts)
+          'assigned_to': assigneeId,
       };
 
       final response = await gmRepository.createTask(payload);
 
-      // 3. Update local task with server response (id, timestamps, server names)
+      final createdTasks = <TaskItem>[];
       if (response.containsKey('id')) {
         final serverTask =
             TaskItem.fromApiJson(response, defaultStatus: TaskStatus.pending);
-        final idx = _tasks.indexOf(tempTask);
-        if (idx != -1) {
-          _tasks[idx] = serverTask.copyWith(
+        createdTasks.add(
+          serverTask.copyWith(
             assignedTo:
                 assignedTo.isNotEmpty ? assignedTo : serverTask.assignedTo,
             submitterName:
                 assignedTo.isNotEmpty ? assignedTo : serverTask.submitterName,
             assignedBy: '${_currentUser.name} (HQ)',
-          );
-        } else {
-          _tasks.insert(0, serverTask);
+          ),
+        );
+      } else if (response['tasks'] is List &&
+          (response['tasks'] as List).isNotEmpty) {
+        for (final item in response['tasks'] as List) {
+          if (item is Map<String, dynamic>) {
+            createdTasks.add(
+              TaskItem.fromApiJson(item, defaultStatus: TaskStatus.pending),
+            );
+          }
         }
-      } else {
-        tempTask.syncStatus = SyncStatus.synced;
       }
 
       await refreshGmDashboard();
+      for (final ct in createdTasks.reversed) {
+        if (!_tasks.any((t) => t.id == ct.id || (ct.rawId != null && t.rawId == ct.rawId))) {
+          _tasks.insert(0, ct);
+        }
+      }
       notifyListeners();
       return true;
     } catch (e) {
-      AppLogger.w(
-          '⚠️ [GM CREATE TASK] API submission failed: $e (stored locally)');
-      tempTask.syncStatus = SyncStatus.failed;
+      AppLogger.w('⚠️ [GM CREATE TASK] API submission failed: $e');
       notifyListeners();
       return false;
     }
+  }
+
+  Future<bool> updateGmTaskWithApi({
+    required String taskId,
+    String? title,
+    String? details,
+    DateTime? deadline,
+  }) async {
+    final cleanId = taskId.replaceAll('api-task-', '').replaceAll('task-', '');
+    final patchData = <String, dynamic>{
+      if (title != null && title.isNotEmpty) 'name': title,
+      if (details != null) 'details': details,
+      if (deadline != null) 'deadline': deadline.toUtc().toIso8601String(),
+    };
+    final updated = isStoreManager
+        ? await smRepository.updateTask(cleanId, patchData)
+        : await gmRepository.updateTask(cleanId, patchData);
+    final idx = _tasks
+        .indexWhere((t) => t.id == taskId || t.rawId?.toString() == cleanId);
+    if (idx != -1 && updated != null) {
+      _tasks[idx] = updated;
+      notifyListeners();
+    }
+    return updated != null;
+  }
+
+  Future<bool> closeGmTaskWithApi({
+    required String taskId,
+    required String closureNote,
+  }) async {
+    final cleanId = taskId.replaceAll('api-task-', '').replaceAll('task-', '');
+    final closedTask = isStoreManager
+        ? await smRepository.closeTask(taskId: cleanId, closureNote: closureNote)
+        : await gmRepository.closeTask(
+            taskId: cleanId,
+            closureNote: closureNote,
+          );
+    final idx = _tasks
+        .indexWhere((t) => t.id == taskId || t.rawId?.toString() == cleanId);
+    if (idx != -1 && closedTask != null) {
+      _tasks[idx] = closedTask;
+      notifyListeners();
+    }
+    return closedTask != null;
+  }
+
+  Future<bool> acknowledgeTaskWithApi({
+    required String taskId,
+    required int assignedToUserId,
+    String? assignedToName,
+  }) async {
+    final cleanId = taskId.replaceAll('api-task-', '').replaceAll('task-', '');
+    final ok = isStoreManager
+        ? await smRepository.acknowledgeTask(
+            taskId: cleanId,
+            assignedTo: assignedToUserId,
+          )
+        : await gmRepository.acknowledgeTask(
+            taskId: cleanId,
+            assignedTo: assignedToUserId,
+          );
+    final idx = _tasks
+        .indexWhere((t) => t.id == taskId || t.rawId?.toString() == cleanId);
+    if (idx != -1 && ok) {
+      _tasks[idx] = _tasks[idx].copyWith(
+        dmAcknowledged: true,
+        assignedToId: assignedToUserId,
+        assignedTo: assignedToName ?? _tasks[idx].assignedTo,
+      );
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  Future<List<GmExportJob>> loadGmExportJobs() async {
+    final jobs = await gmRepository.fetchExportJobs();
+    _gmExportJobs = jobs;
+    notifyListeners();
+    return jobs;
+  }
+
+  Future<GmExportJob?> createGmExportJob({
+    String format = 'xlsx',
+    List<String> reports = const ['checklist', 'task', 'sop_compliance'],
+    dynamic branchId,
+    String? dateFrom,
+    String? dateTo,
+  }) async {
+    final now = DateTime.now();
+    final fmt = DateFormat('yyyy-MM-dd');
+    final job = await gmRepository.createExportJob({
+      'format': format,
+      'reports': reports,
+      'filters': {
+        if (branchId != null) 'branch': branchId,
+      },
+      'date_from':
+          dateFrom ?? fmt.format(now.subtract(const Duration(days: 7))),
+      'date_to': dateTo ?? fmt.format(now),
+    });
+    if (job != null) {
+      _gmExportJobs.insert(0, job);
+      notifyListeners();
+    }
+    return job;
   }
 
   // Store Manager (SM) State Management (Dio Integration)
@@ -1268,55 +1810,73 @@ class AppState extends ChangeNotifier {
   String? get smAuditReviewError => _smAuditReviewError;
 
   Future<void> refreshSmDashboard({bool forceRefresh = false}) async {
+    clearDemoTasks();
     _isLoadingSmDashboard = true;
     _smDashboardError = null;
     notifyListeners();
 
     try {
-      final summary = await smRepository.fetchDashboardSummary();
-      _smDashboardData = summary;
+      final results = await Future.wait([
+        smRepository.fetchDashboardSummary(),
+        smRepository.fetchBranchStaff(
+          branchId: _currentUser.branchId,
+          departmentId: _currentUser.departmentId,
+        ),
+        smRepository.fetchArrearsList(),
+        smRepository.fetchBranchTasks(),
+      ]);
 
-      final staff = await smRepository.fetchBranchStaff();
-      _smStaffList = staff;
+      final summary = results[0] as Map<String, dynamic>?;
+      final staff = results[1] as List<Map<String, dynamic>>;
+      final arrears = results[2] as List<Map<String, dynamic>>;
+      final branchTasks = results[3] as List<TaskItem>;
 
-      final arrears = await smRepository.fetchArrearsList();
-      _smArrearsList = arrears;
-
-      // Sync branch tasks from API
-      final branchTasks = await smRepository.fetchBranchTasks();
-      if (branchTasks.isNotEmpty) {
-        for (final newTask in branchTasks) {
-          final existingIdx = _tasks.indexWhere(
-            (t) =>
-                (newTask.rawId != null && t.rawId == newTask.rawId) ||
-                t.id == newTask.id,
-          );
-          if (existingIdx != -1) {
-            _tasks[existingIdx] = newTask;
-          } else {
-            _tasks.insert(0, newTask);
-          }
-        }
+      if (summary != null) {
+        _smDashboardData = summary;
+      } else {
+        _smDashboardData = null;
+        _smDashboardError = 'Failed to sync store metrics from API.';
       }
+      _smStaffList = staff;
+      _smArrearsList = arrears;
+      _tasks
+        ..clear()
+        ..addAll(branchTasks);
 
       if (forceRefresh) {
-        // Also refresh EOD reports & Audit Review on explicit pull-to-refresh
         await Future.wait([
           refreshSmEodReports(forceRefresh: true),
           refreshSmAuditReview(forceRefresh: true),
+          loadGmNotifications(),
         ]);
       }
     } catch (e) {
-      AppLogger.w('⚠️ [SM DASHBOARD] Sync error: $e');
+      AppLogger.w('⚠️ [DM/SM DASHBOARD] Sync error: $e');
+      _smDashboardData = null;
       _smDashboardError =
-          'Failed to sync store metrics. Operating in offline mode.';
+          'Failed to sync store/department metrics. Please check network.';
     } finally {
       _isLoadingSmDashboard = false;
       notifyListeners();
     }
   }
 
-  Future<SmEodReportsResponse?> refreshSmEodReports({bool forceRefresh = false}) async {
+  Future<Map<String, dynamic>?> createDmStaffUserWithApi(
+      Map<String, dynamic> userData) async {
+    final created = await smRepository.createStaffUser(userData);
+    if (created != null) {
+      final updatedStaff = await smRepository.fetchBranchStaff(
+        branchId: _currentUser.branchId,
+        departmentId: _currentUser.departmentId,
+      );
+      _smStaffList = updatedStaff;
+      notifyListeners();
+    }
+    return created;
+  }
+
+  Future<SmEodReportsResponse?> refreshSmEodReports(
+      {bool forceRefresh = false}) async {
     if (_isLoadingSmEodReports && !forceRefresh) return _smEodReportsData;
     _isLoadingSmEodReports = true;
     _smEodReportsError = null;
@@ -1325,7 +1885,8 @@ class AppState extends ChangeNotifier {
     try {
       final response = await smRepository.fetchEodReports();
       _smEodReportsData = response;
-      AppLogger.i('🏬 [APP STATE] Updated SM EOD reports (${response.reports.length} items)');
+      AppLogger.i(
+          '🏬 [APP STATE] Updated SM EOD reports (${response.reports.length} items)');
       return response;
     } catch (e) {
       AppLogger.w('⚠️ [APP STATE] refreshSmEodReports error: $e');
@@ -1337,7 +1898,8 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<SmAuditReviewResponse?> refreshSmAuditReview({bool forceRefresh = false}) async {
+  Future<SmAuditReviewResponse?> refreshSmAuditReview(
+      {bool forceRefresh = false}) async {
     if (_isLoadingSmAuditReview && !forceRefresh) return _smAuditReviewData;
     _isLoadingSmAuditReview = true;
     _smAuditReviewError = null;
@@ -1346,7 +1908,8 @@ class AppState extends ChangeNotifier {
     try {
       final response = await smRepository.fetchAuditReview();
       _smAuditReviewData = response;
-      AppLogger.i('🏬 [APP STATE] Updated SM Audit Review (${response.auditLogs.length} logs, ${response.arrears.length} arrears)');
+      AppLogger.i(
+          '🏬 [APP STATE] Updated SM Audit Review (${response.auditLogs.length} logs, ${response.arrears.length} arrears)');
       return response;
     } catch (e) {
       AppLogger.w('⚠️ [APP STATE] refreshSmAuditReview error: $e');
@@ -1369,88 +1932,69 @@ class AppState extends ChangeNotifier {
     required DateTime deadline,
     int? branchId,
     int? departmentId,
+    int? assigneeId,
     TaskPriority priority = TaskPriority.high,
   }) async {
+    final bool isAllBranches = branch.toLowerCase().contains('all branch');
     final int resolvedBranchId = resolveBranchId(branch, defaultId: branchId);
-    final int resolvedDepartmentId =
+    // Per DM flow spec: department cannot be 'all'; locked to DM's own department
+    final int resolvedDepartmentId = _currentUser.departmentId ??
         resolveDepartmentId(department, defaultId: departmentId);
 
-    // 1. Optimistically insert into local task collection
-    final newTask = TaskItem(
-      id: 'task-${DateTime.now().millisecondsSinceEpoch}',
-      title: title,
-      time:
-          '${targetExecutionDate.hour.toString().padLeft(2, '0')}:${targetExecutionDate.minute.toString().padLeft(2, '0')} AM',
-      priority: priority,
-      status: TaskStatus.pending,
-      description: details,
-      branch: branch,
-      branchLocation: branch,
-      branchId: resolvedBranchId,
-      department: department,
-      departmentId: resolvedDepartmentId,
-      createdDate: DateTime.now(),
-      targetExecutionDate: targetExecutionDate,
-      deadline: deadline,
-      assignedTo: assignedTo,
-      submitterName: assignedTo,
-      executionLevel: executionLevel,
-      assignedBy: '${_currentUser.name} (SM)',
-      category: department,
-      syncStatus: SyncStatus.pendingSync,
-    );
-    _tasks.insert(0, newTask);
-    _unreadNotifications++;
-    notifyListeners();
-
-    // 2. Delegate via Dio API with matching payload
     try {
-      final String levelKey = executionLevel.toLowerCase().contains('high')
-          ? 'high_level'
-          : (executionLevel.toLowerCase().contains('lower') ||
-                  executionLevel.toLowerCase().contains('low')
-              ? 'lower_level'
-              : 'mid_level');
+      final String levelKey = executionLevel.toLowerCase().contains('lower') ||
+              executionLevel.toLowerCase().contains('low')
+          ? 'lower_level'
+          : 'mid_level';
 
-      final payload = {
-        'branch': resolvedBranchId,
+      final payload = <String, dynamic>{
+        'branch': isAllBranches ? 'all' : resolvedBranchId,
         'department': resolvedDepartmentId,
         'name': title,
         'details': details,
         'target_date': DateFormat('yyyy-MM-dd').format(targetExecutionDate),
         'deadline': deadline.toUtc().toIso8601String(),
         'level': levelKey,
-        'status': 'pending',
+        if (assigneeId != null && assigneeId > 0 && !isAllBranches)
+          'assigned_to': assigneeId,
       };
 
       final response = await smRepository.delegateTask(payload);
 
-      // 3. Update local task with server response
+      final createdTasks = <TaskItem>[];
       if (response.containsKey('id')) {
         final serverTask =
             TaskItem.fromApiJson(response, defaultStatus: TaskStatus.pending);
-        final idx = _tasks.indexOf(newTask);
-        if (idx != -1) {
-          _tasks[idx] = serverTask.copyWith(
+        createdTasks.add(
+          serverTask.copyWith(
             assignedTo:
                 assignedTo.isNotEmpty ? assignedTo : serverTask.assignedTo,
             submitterName:
                 assignedTo.isNotEmpty ? assignedTo : serverTask.submitterName,
-            assignedBy: '${_currentUser.name} (SM)',
-          );
-        } else {
-          _tasks.insert(0, serverTask);
+            assignedBy: '${_currentUser.name} (DM)',
+          ),
+        );
+      } else if (response['tasks'] is List &&
+          (response['tasks'] as List).isNotEmpty) {
+        for (final item in response['tasks'] as List) {
+          if (item is Map<String, dynamic>) {
+            createdTasks.add(
+              TaskItem.fromApiJson(item, defaultStatus: TaskStatus.pending),
+            );
+          }
         }
-      } else {
-        newTask.syncStatus = SyncStatus.synced;
       }
 
       await refreshSmDashboard();
+      for (final ct in createdTasks.reversed) {
+        if (!_tasks.any((t) => t.id == ct.id || (ct.rawId != null && t.rawId == ct.rawId))) {
+          _tasks.insert(0, ct);
+        }
+      }
       notifyListeners();
       return true;
     } catch (e) {
-      AppLogger.w('⚠️ [SM DELEGATE TASK] API error: $e (stored locally)');
-      newTask.syncStatus = SyncStatus.failed;
+      AppLogger.w('⚠️ [DM DELEGATE TASK] API error: $e');
       notifyListeners();
       return false;
     }
@@ -1522,7 +2066,7 @@ class AppState extends ChangeNotifier {
   void setNavIndex(int index) {
     _currentNavIndex = index;
     notifyListeners();
-    if (index == 1) {
+    if (index == 1 && !isGeneralManager && !isStoreManager) {
       loadPendingTasks();
     }
   }
@@ -1572,17 +2116,22 @@ class AppState extends ChangeNotifier {
     List<String>? photos,
     List<String>? files,
   }) async {
-    final cleanId = taskId.replaceAll('api-task-', '').replaceAll('task-', '').replaceAll('sub-', '');
+    final cleanId = taskId
+        .replaceAll('api-task-', '')
+        .replaceAll('task-', '')
+        .replaceAll('sub-', '');
     final index = _tasks.indexWhere((t) =>
         t.id == taskId || (t.rawId != null && t.rawId.toString() == cleanId));
     TaskItem? task = index != -1 ? _tasks[index] : null;
 
     final int countChecked = skuCountChecked ?? skuCount ?? 0;
     final bool isDiscrepancy = discrepancyFound ?? false;
-    final String notes = (challengesNotes != null && challengesNotes.trim().isNotEmpty)
-        ? challengesNotes.trim()
-        : (discrepancyDetails ?? '');
-    final String actions = (actionsTaken != null && actionsTaken.trim().isNotEmpty)
+    final String notes =
+        (challengesNotes != null && challengesNotes.trim().isNotEmpty)
+            ? challengesNotes.trim()
+            : (discrepancyDetails ?? '');
+    final String actions = (actionsTaken != null &&
+            actionsTaken.trim().isNotEmpty)
         ? actionsTaken.trim()
         : ((details != null && details.trim().isNotEmpty)
             ? details.trim()
@@ -1592,7 +2141,7 @@ class AppState extends ChangeNotifier {
         ? List<String>.from(files)
         : ((photos != null && photos.isNotEmpty)
             ? List<String>.from(photos)
-            : ['/media/task1_photo1.jpg', '/media/task1_photo2.jpg']);
+            : const <String>[]);
 
     final now = DateTime.now();
     if (task != null) {

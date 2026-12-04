@@ -36,8 +36,8 @@ class ComplianceRateOverviewItem {
 
   factory ComplianceRateOverviewItem.fromJson(
     Map<String, dynamic>? json, {
-    double defaultPercentage = 50.0,
-    String defaultStatus = 'At Risk',
+    double defaultPercentage = 0.0,
+    String defaultStatus = 'No Data',
   }) {
     if (json == null) {
       return ComplianceRateOverviewItem(
@@ -69,32 +69,32 @@ class OverallOverview {
   factory OverallOverview.fromJson(Map<String, dynamic>? json) {
     if (json == null) {
       return const OverallOverview(
-        regionalBranches: MetricOverviewItem(count: 1, status: 'Active'),
-        sopDepartments: MetricOverviewItem(count: 0, status: 'Needs Attention'),
-        staffOnDuty: MetricOverviewItem(count: 8, status: 'Roster'),
-        complianceRate: ComplianceRateOverviewItem(percentage: 50.0, status: 'At Risk'),
+        regionalBranches: MetricOverviewItem(count: 0, status: 'Active'),
+        sopDepartments: MetricOverviewItem(count: 0, status: 'Active'),
+        staffOnDuty: MetricOverviewItem(count: 0, status: 'Roster'),
+        complianceRate: ComplianceRateOverviewItem(percentage: 0.0, status: 'No Data'),
       );
     }
     return OverallOverview(
       regionalBranches: MetricOverviewItem.fromJson(
         json['regional_branches'] as Map<String, dynamic>?,
-        defaultCount: 1,
+        defaultCount: 0,
         defaultStatus: 'Active',
       ),
       sopDepartments: MetricOverviewItem.fromJson(
         json['sop_departments'] as Map<String, dynamic>?,
         defaultCount: 0,
-        defaultStatus: 'Needs Attention',
+        defaultStatus: 'Active',
       ),
       staffOnDuty: MetricOverviewItem.fromJson(
         json['staff_on_duty'] as Map<String, dynamic>?,
-        defaultCount: 8,
+        defaultCount: 0,
         defaultStatus: 'Roster',
       ),
       complianceRate: ComplianceRateOverviewItem.fromJson(
         json['compliance_rate'] as Map<String, dynamic>?,
-        defaultPercentage: 50.0,
-        defaultStatus: 'At Risk',
+        defaultPercentage: 0.0,
+        defaultStatus: 'No Data',
       ),
     );
   }
@@ -118,10 +118,10 @@ class OperationalTaskPipeline {
   factory OperationalTaskPipeline.fromJson(Map<String, dynamic>? json) {
     if (json == null) {
       return const OperationalTaskPipeline(
-        total: 13,
-        pending: 8,
+        total: 0,
+        pending: 0,
         inProgress: 0,
-        completed: 5,
+        completed: 0,
         overdue: 0,
       );
     }
@@ -132,10 +132,10 @@ class OperationalTaskPipeline {
     }
 
     return OperationalTaskPipeline(
-      total: parseInt(json['total'], 13),
-      pending: parseInt(json['pending'], 8),
+      total: parseInt(json['total'], 0),
+      pending: parseInt(json['pending'], 0),
       inProgress: parseInt(json['in_progress'] ?? json['inProgress'], 0),
-      completed: parseInt(json['completed'], 5),
+      completed: parseInt(json['completed'], 0),
       overdue: parseInt(json['overdue'], 0),
     );
   }
@@ -147,10 +147,10 @@ class DelegatedTasksPipeline {
   const DelegatedTasksPipeline({required this.total});
 
   factory DelegatedTasksPipeline.fromJson(Map<String, dynamic>? json) {
-    if (json == null) return const DelegatedTasksPipeline(total: 2);
+    if (json == null) return const DelegatedTasksPipeline(total: 0);
     final count = json['total'] is int
         ? json['total'] as int
-        : int.tryParse(json['total']?.toString() ?? '2') ?? 2;
+        : int.tryParse(json['total']?.toString() ?? '0') ?? 0;
     return DelegatedTasksPipeline(total: count);
   }
 }
@@ -184,20 +184,20 @@ class DashboardSummaryModel {
       );
     }
 
-    // Flat fallback schema compatibility
+    // Flat schema compatibility
     final branchesCount = json['total_branches'] is int
         ? json['total_branches'] as int
-        : (json['regional_branches'] is int ? json['regional_branches'] as int : 1);
+        : (json['regional_branches'] is int ? json['regional_branches'] as int : 0);
     final deptsCount = json['total_departments'] is int
         ? json['total_departments'] as int
         : (json['sop_departments'] is int ? json['sop_departments'] as int : 0);
     final staffCount = json['total_staff'] is int
         ? json['total_staff'] as int
-        : (json['staff_on_duty'] is int ? json['staff_on_duty'] as int : 8);
+        : (json['staff_on_duty'] is int ? json['staff_on_duty'] as int : 0);
     final rawRate = json['compliance_rate'];
     final double rate = (rawRate is num)
         ? (rawRate <= 1.0 ? rawRate * 100 : rawRate.toDouble())
-        : 50.0;
+        : 0.0;
 
     return DashboardSummaryModel(
       overallOverview: OverallOverview(
@@ -206,16 +206,18 @@ class DashboardSummaryModel {
             count: deptsCount, status: deptsCount > 0 ? 'Optimal' : 'Needs Attention'),
         staffOnDuty: MetricOverviewItem(count: staffCount, status: 'Roster'),
         complianceRate: ComplianceRateOverviewItem(
-            percentage: rate, status: rate >= 80 ? 'On Track' : 'At Risk'),
+            percentage: rate, status: rate >= 80 ? 'On Track' : (rate > 0 ? 'At Risk' : 'No Data')),
       ),
       operationalTaskPipeline: OperationalTaskPipeline(
-        total: json['total_tasks'] is int ? json['total_tasks'] as int : 13,
-        pending: json['pending_tasks'] is int ? json['pending_tasks'] as int : 8,
+        total: json['total_tasks'] is int ? json['total_tasks'] as int : 0,
+        pending: json['pending_tasks'] is int ? json['pending_tasks'] as int : 0,
         inProgress: json['in_progress_tasks'] is int ? json['in_progress_tasks'] as int : 0,
-        completed: json['completed_tasks'] is int ? json['completed_tasks'] as int : 5,
+        completed: json['completed_tasks'] is int ? json['completed_tasks'] as int : 0,
         overdue: json['overdue_tasks'] is int ? json['overdue_tasks'] as int : 0,
       ),
-      delegatedTasksPipeline: const DelegatedTasksPipeline(total: 2),
+      delegatedTasksPipeline: DelegatedTasksPipeline(
+        total: json['delegated_tasks'] is int ? json['delegated_tasks'] as int : 0,
+      ),
       rawJson: json,
     );
   }

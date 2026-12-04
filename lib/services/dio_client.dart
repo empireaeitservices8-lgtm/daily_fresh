@@ -80,7 +80,8 @@ class DioClient {
             latency: latency,
           );
 
-          if (response.statusCode == 401) {
+          if (response.statusCode == 401 &&
+              response.requestOptions.headers.containsKey('Authorization')) {
             _handleUnauthorized(response.data);
           }
 
@@ -94,7 +95,8 @@ class DioClient {
             '⚠️ [DIO ERROR] ${error.requestOptions.method} ${error.requestOptions.uri}: ${error.message} (Status: ${error.response?.statusCode})',
           );
 
-          if (error.response?.statusCode == 401) {
+          if (error.response?.statusCode == 401 &&
+              error.requestOptions.headers.containsKey('Authorization')) {
             _handleUnauthorized(error.response?.data);
           }
 
@@ -105,8 +107,7 @@ class DioClient {
   }
 
   void _handleUnauthorized(dynamic data) {
-    AppLogger.w('⚠️ [DIO UNAUTHORIZED] Session expired or rejected by server.');
-    TokenStorageService.instance.clearAuthSession();
+    AppLogger.w('⚠️ [DIO UNAUTHORIZED] Token invalid or expired (401): $data');
     onUnauthorized?.call();
   }
 
@@ -149,6 +150,22 @@ class DioClient {
     CancelToken? cancelToken,
   }) async {
     return dio.put<T>(
+      path,
+      data: data,
+      queryParameters: queryParameters,
+      options: options,
+      cancelToken: cancelToken,
+    );
+  }
+
+  Future<Response<T>> patch<T>(
+    String path, {
+    dynamic data,
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+    CancelToken? cancelToken,
+  }) async {
+    return dio.patch<T>(
       path,
       data: data,
       queryParameters: queryParameters,

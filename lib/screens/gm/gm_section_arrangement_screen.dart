@@ -427,42 +427,54 @@ class _GmSectionArrangementScreenState extends State<GmSectionArrangementScreen>
                             const SizedBox(height: 12),
 
                             // Photo preview thumbnails
-                            Row(
-                              children: [
-                                ...item.photoUrls.map((url) {
-                                  return GestureDetector(
-                                    onTap: () => _showPhotoViewer(context, url, item.sectionName),
-                                    child: Container(
-                                      margin: const EdgeInsets.only(right: 8),
-                                      width: 52,
-                                      height: 52,
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(color: const Color(0xFFCBD5E1)),
-                                        image: DecorationImage(image: NetworkImage(url), fit: BoxFit.cover),
-                                      ),
-                                    ),
-                                  );
-                                }),
-                                const SizedBox(width: 8),
-                                OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                  ),
-                                  icon: const Icon(Icons.photo_library_outlined, size: 15, color: AppColors.primaryGreen),
-                                  label: Text(
-                                    'Inspect Photos (${item.photoUrls.length})',
-                                    style: GoogleFonts.plusJakartaSans(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.primaryGreen),
-                                  ),
-                                  onPressed: () {
-                                    if (item.photoUrls.isNotEmpty) {
-                                      _showPhotoViewer(context, item.photoUrls.first, item.sectionName);
-                                    }
-                                  },
+                            if (item.photoUrls.isEmpty)
+                              Text(
+                                item.photosCount > 0
+                                    ? '${item.photosCount} photo(s) recorded on server (preview URLs not attached)'
+                                    : 'No photos attached.',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11.5,
+                                  color: AppColors.textMuted,
+                                  fontStyle: FontStyle.italic,
                                 ),
-                              ],
-                            ),
+                              )
+                            else
+                              Row(
+                                children: [
+                                  ...item.photoUrls.map((url) {
+                                    return GestureDetector(
+                                      onTap: () => _showPhotoViewer(context, url, item.sectionName),
+                                      child: Container(
+                                        margin: const EdgeInsets.only(right: 8),
+                                        width: 52,
+                                        height: 52,
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(10),
+                                          border: Border.all(color: const Color(0xFFCBD5E1)),
+                                          image: DecorationImage(image: NetworkImage(url), fit: BoxFit.cover),
+                                        ),
+                                      ),
+                                    );
+                                  }),
+                                  const SizedBox(width: 8),
+                                  OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                    ),
+                                    icon: const Icon(Icons.photo_library_outlined, size: 15, color: AppColors.primaryGreen),
+                                    label: Text(
+                                      'Inspect Photos (${item.photoUrls.length})',
+                                      style: GoogleFonts.plusJakartaSans(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.primaryGreen),
+                                    ),
+                                    onPressed: () {
+                                      if (item.photoUrls.isNotEmpty) {
+                                        _showPhotoViewer(context, item.photoUrls.first, item.sectionName);
+                                      }
+                                    },
+                                  ),
+                                ],
+                              ),
                             if (item.isArrears && !isApproved) ...[
                               const SizedBox(height: 12),
                               SizedBox(

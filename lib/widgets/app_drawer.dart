@@ -23,10 +23,10 @@ class AppDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final user = state?.currentUser;
-    final userName = user?.name ?? 'Juan Martinez';
-    final userRole = user?.role ?? 'Store Operations Lead';
-    final userBranch = user?.storeBranch ?? 'Store #104';
-    final userInitials = user?.initials ?? 'JM';
+    final userName = user?.name ?? 'User';
+    final userRole = user?.role ?? 'Staff';
+    final userBranch = user?.storeBranch ?? '';
+    final userInitials = user?.initials ?? 'DF';
 
     return Drawer(
       backgroundColor: Colors.white,

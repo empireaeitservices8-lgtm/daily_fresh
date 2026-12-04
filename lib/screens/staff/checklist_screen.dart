@@ -59,282 +59,18 @@ class _ChecklistScreenState extends State<ChecklistScreen>
         if (widget.state.staffChecklistData == null) {
           widget.state.loadStaffChecklist();
         }
+        widget.state.loadStaffChecklistsAndTemplate();
         if (widget.state.staffDashboardData == null) {
           widget.state.loadDashboardSummary();
         }
       }
     });
 
-    _items = [
-      // 1. Opening Checklist (Completed)
-      ChecklistItem(
-        id: 'chk-1',
-        title: 'Opening Checklist',
-        section: 'General',
-        dueTime: '09:00 AM',
-        status: ChecklistStatus.completed,
-        description: 'Ensure all opening activities and safety procedures are verified before store opening.',
-        subItems: [
-          ChecklistSubItem(id: 's-1', title: 'Main shutters unlocked & inspected', isCompleted: true, answer: ChecklistAnswer.yes),
-          ChecklistSubItem(id: 's-2', title: 'AC units & lighting turned on', isCompleted: true, answer: ChecklistAnswer.yes),
-          ChecklistSubItem(id: 's-3', title: 'Security alarm disarmed', isCompleted: true, answer: ChecklistAnswer.yes),
-          ChecklistSubItem(id: 's-4', title: 'Cash registers float verification', isCompleted: true, answer: ChecklistAnswer.yes),
-        ],
-      ),
-      // 2. Closing Checklist (Pending)
-      ChecklistItem(
-        id: 'chk-2',
-        title: 'Closing Checklist',
-        section: 'General',
-        dueTime: '09:30 PM',
-        status: ChecklistStatus.pending,
-        description: 'Ensure all closing activities are completed before store closure.',
-        subItems: [
-          ChecklistSubItem(id: 'c-1', title: 'All billing counters closed', isCompleted: true, answer: ChecklistAnswer.yes),
-          ChecklistSubItem(id: 'c-2', title: 'Cash reconciliation completed'),
-          ChecklistSubItem(id: 'c-3', title: 'All lights switched off'),
-          ChecklistSubItem(id: 'c-4', title: 'All equipment switched off'),
-          ChecklistSubItem(id: 'c-5', title: 'Security doors locked'),
-          ChecklistSubItem(id: 'c-6', title: 'Floor cleaned & dry'),
-          ChecklistSubItem(id: 'c-7', title: 'Waste bins emptied'),
-          ChecklistSubItem(id: 'c-8', title: 'Closing announcement done'),
-        ],
-      ),
-      // 3. Produce Section Checklist (Completed)
-      ChecklistItem(
-        id: 'chk-3',
-        title: 'Produce Section Checklist',
-        section: 'Produce',
-        dueTime: '11:00 AM',
-        status: ChecklistStatus.completed,
-        description: 'Fresh vegetables and fruits misting, display grading, and freshness check.',
-        subItems: [
-          ChecklistSubItem(id: 'p-1', title: 'Vegetables misting system active', isCompleted: true, answer: ChecklistAnswer.yes),
-          ChecklistSubItem(id: 'p-2', title: 'Bruised items culled out', isCompleted: true, answer: ChecklistAnswer.yes),
-          ChecklistSubItem(id: 'p-3', title: 'Price tags aligned with crates', isCompleted: true, answer: ChecklistAnswer.yes),
-        ],
-      ),
-      // 4. Dairy Section Checklist (Pending)
-      ChecklistItem(
-        id: 'chk-4',
-        title: 'Dairy Section Checklist',
-        section: 'Dairy',
-        dueTime: '11:30 AM',
-        status: ChecklistStatus.pending,
-        description: 'Milk bottles, yogurts, and cheeses temperature and expiry date rotation check.',
-        subItems: [
-          ChecklistSubItem(id: 'd-1', title: 'Chiller temp below 4Â°C verified', isCompleted: true, answer: ChecklistAnswer.yes),
-          ChecklistSubItem(id: 'd-2', title: 'Milk packs date code checked'),
-          ChecklistSubItem(id: 'd-3', title: 'Yogurt rack fronted & faced'),
-        ],
-      ),
-      // 5. Bakery Section Checklist (Arears)
-      ChecklistItem(
-        id: 'chk-5',
-        title: 'Bakery Section Checklist',
-        section: 'Bakery',
-        dueTime: '12:00 PM',
-        status: ChecklistStatus.arears,
-        notes: 'Pastry oven temperature log was missed during rush hour.',
-        description: 'Oven temperature calibration, morning bread batch inspection, and display setup.',
-        subItems: [
-          ChecklistSubItem(id: 'b-1', title: 'Oven pre-heat temp log'),
-          ChecklistSubItem(id: 'b-2', title: 'Baking sheet sanitization check'),
-        ],
-      ),
-      // 6. Housekeeping Checklist (Completed)
-      ChecklistItem(
-        id: 'chk-6',
-        title: 'Housekeeping Checklist',
-        section: 'General',
-        dueTime: '02:00 PM',
-        status: ChecklistStatus.completed,
-        description: 'Customer restrooms, main aisle cleanliness, and spill response equipment.',
-        subItems: [
-          ChecklistSubItem(id: 'h-1', title: 'Aisle 1-6 mop verified', isCompleted: true, answer: ChecklistAnswer.yes),
-          ChecklistSubItem(id: 'h-2', title: 'Restroom soap & towel dispensers', isCompleted: true, answer: ChecklistAnswer.yes),
-        ],
-      ),
-      // 7. Special Sales Checklist (Pending)
-      ChecklistItem(
-        id: 'chk-7',
-        title: 'Special Sales Checklist',
-        section: 'Sales',
-        dueTime: '03:00 PM',
-        status: ChecklistStatus.pending,
-        description: 'Afternoon flash discount tags verification on promotional end-caps.',
-        subItems: [
-          ChecklistSubItem(id: 's-1', title: 'Discount signs posted on gondolas'),
-          ChecklistSubItem(id: 's-2', title: 'Bundle offers scanned at POS'),
-        ],
-      ),
-      // 8. FEFO Tracking Checklist (Pending)
-      ChecklistItem(
-        id: 'chk-8',
-        title: 'FEFO Tracking Checklist',
-        section: 'Inventory',
-        dueTime: '04:00 PM',
-        status: ChecklistStatus.pending,
-        description: 'First-Expired First-Out fronting on chilled beverage rack and dairy aisles.',
-        subItems: [
-          ChecklistSubItem(id: 'f-1', title: 'Juice fridge expiry audit'),
-          ChecklistSubItem(id: 'f-2', title: 'Older stock pushed to front'),
-        ],
-      ),
-      // 9. CRM Addition Checklist (Pending)
-      ChecklistItem(
-        id: 'chk-9',
-        title: 'CRM Addition Checklist',
-        section: 'CRM',
-        dueTime: '05:00 PM',
-        status: ChecklistStatus.pending,
-        description: 'Enroll new loyalty customers into supermarket rewards system.',
-        subItems: [
-          ChecklistSubItem(id: 'crm-1', title: 'Cashier loyalty enroll count verification'),
-          ChecklistSubItem(id: 'crm-2', title: 'Member points balance queries solved'),
-        ],
-      ),
-      // 10. Display Re Arrangement Checklist (Pending)
-      ChecklistItem(
-        id: 'chk-10',
-        title: 'Display Re Arrangement Checklist',
-        section: 'Visual',
-        dueTime: '06:00 PM',
-        status: ChecklistStatus.pending,
-        description: 'Snack and chocolate gondola restock and planogram setup.',
-        subItems: [
-          ChecklistSubItem(id: 'v-1', title: 'End-cap chocolate promotion organized'),
-          ChecklistSubItem(id: 'v-2', title: 'Damaged packaging removed from display'),
-        ],
-      ),
-      // 11. Chiller Temperature Checklist (Completed)
-      ChecklistItem(
-        id: 'chk-11',
-        title: 'Chiller Temp Log (< 4Â°C)',
-        section: 'Dairy',
-        dueTime: '07:30 AM',
-        status: ChecklistStatus.completed,
-        description: 'Chillers reading 3.2Â°C, optimal cooling maintained.',
-      ),
-      // 12. Deep Freezer Temperature Checklist (Completed)
-      ChecklistItem(
-        id: 'chk-12',
-        title: 'Deep Freezer Temp Log (< -18Â°C)',
-        section: 'Frozen',
-        dueTime: '07:45 AM',
-        status: ChecklistStatus.completed,
-        description: 'Freezer temperature stable at -19.5Â°C.',
-      ),
-      // 13. Fresh Bakery Morning Bake (Completed)
-      ChecklistItem(
-        id: 'chk-13',
-        title: 'Fresh Bakery Morning Inspection',
-        section: 'Bakery',
-        dueTime: '08:00 AM',
-        status: ChecklistStatus.completed,
-        description: 'Morning bread and croissants batch freshness confirmed.',
-      ),
-      // 14. POS Cash Register Balancing (Completed)
-      ChecklistItem(
-        id: 'chk-14',
-        title: 'POS Float Balancing',
-        section: 'Cashier',
-        dueTime: '08:30 AM',
-        status: ChecklistStatus.completed,
-        description: 'Float cash counters reconciled for tills 1 through 6.',
-      ),
-      // 15. Floor Wet Cleaning Check (Completed)
-      ChecklistItem(
-        id: 'chk-15',
-        title: 'Floor Wet Cleaning & Sanitization Signs',
-        section: 'Hygiene',
-        dueTime: '09:00 AM',
-        status: ChecklistStatus.completed,
-        description: 'Wet floor hazard signs placed correctly during morning wash.',
-      ),
-      // 16. Customer Trolleys Sanitization (Completed)
-      ChecklistItem(
-        id: 'chk-16',
-        title: 'Customer Trolleys & Baskets Sanitization',
-        section: 'Hygiene',
-        dueTime: '09:30 AM',
-        status: ChecklistStatus.completed,
-        description: 'All 120 entry carts and baskets wiped with sanitizer.',
-      ),
-      // 17. Butchery Section Hygiene (Completed)
-      ChecklistItem(
-        id: 'chk-17',
-        title: 'Meat & Butchery Sanitization Routine',
-        section: 'Butchery',
-        dueTime: '10:00 AM',
-        status: ChecklistStatus.completed,
-        description: 'Cutting boards and knife sterilizers verified clean.',
-      ),
-      // 18. Emergency Exit Clearance Check (Completed)
-      ChecklistItem(
-        id: 'chk-18',
-        title: 'Emergency Exit Pathways Clearance',
-        section: 'Safety',
-        dueTime: '10:30 AM',
-        status: ChecklistStatus.completed,
-        description: 'All fire exits and corridors free of pallets.',
-      ),
-      // 19. Trash Disposal Morning Cycle (Completed)
-      ChecklistItem(
-        id: 'chk-19',
-        title: 'Waste Bin Emptying & Compactor Check',
-        section: 'Hygiene',
-        dueTime: '11:00 AM',
-        status: ChecklistStatus.completed,
-        description: 'Rear loading dock trash compactor operated cleanly.',
-      ),
-      // 20. Produce Scale Calibration (Completed)
-      ChecklistItem(
-        id: 'chk-20',
-        title: 'Weighing Scales Zero-Weight Calibration',
-        section: 'Produce',
-        dueTime: '11:30 AM',
-        status: ChecklistStatus.completed,
-        description: 'Electronic scales 1-4 tested with standard weights.',
-      ),
-      // 21. Staff Uniform & Grooming Audit (Completed)
-      ChecklistItem(
-        id: 'chk-21',
-        title: 'Staff Grooming & Badge Inspection',
-        section: 'HR',
-        dueTime: '12:00 PM',
-        status: ChecklistStatus.completed,
-        description: 'Floor associates adhering to apron and hairnet guidelines.',
-      ),
-      // 22. Night Shift Handover Checklist (Pending)
-      ChecklistItem(
-        id: 'chk-22',
-        title: 'Night Shift Handover Checklist',
-        section: 'General',
-        dueTime: '10:00 PM',
-        status: ChecklistStatus.pending,
-        description: 'Keys, cash safe access log, and night stocker briefing.',
-      ),
-      // 23. Price Tag Discrepancy Audit (Arears)
-      ChecklistItem(
-        id: 'chk-23',
-        title: 'Display Re-Arrangement Checklist',
-        section: 'Visual',
-        dueTime: '11:00 PM',
-        status: ChecklistStatus.arears,
-        notes: 'Late night visual end-caps planogram pending supervisor check.',
-      ),
-      // 24. Expired Stock Pull Checklist (Arears)
-      ChecklistItem(
-        id: 'chk-24',
-        title: 'Stock Audit Checklist',
-        section: 'Inventory',
-        dueTime: '10:00 AM',
-        status: ChecklistStatus.arears,
-        notes: 'Morning pull checklist not signed off before store opening.',
-      ),
-    ];
+    _items = [];
   }
+
+  // Keep empty init until live API loads
+  /* removed 24 dummy checklist items */
 
   @override
   void dispose() {
@@ -403,6 +139,7 @@ class _ChecklistScreenState extends State<ChecklistScreen>
       MaterialPageRoute(
         builder: (ctx) => ChecklistDetailsScreen(
           item: item,
+          state: widget.state,
           onUpdated: () => setState(() {}),
         ),
       ),
@@ -416,6 +153,7 @@ class _ChecklistScreenState extends State<ChecklistScreen>
       MaterialPageRoute(
         builder: (ctx) => ArearsReportScreen(
           items: _items,
+          state: widget.state,
           onNavigateToTab: (index) {
             _navigateToList(index);
           },
@@ -559,7 +297,9 @@ class _ChecklistScreenState extends State<ChecklistScreen>
     final canCreateChecklist =
         widget.state.isStoreManager || widget.state.isGeneralManager;
 
-    return PopScope(
+    return ListenableBuilder(
+      listenable: widget.state,
+      builder: (context, _) => PopScope(
       canPop: _currentView == ChecklistScreenView.overview,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop && _currentView == ChecklistScreenView.list) {
@@ -589,6 +329,7 @@ class _ChecklistScreenState extends State<ChecklistScreen>
               )
             : null,
       ),
+    ),
     );
   }
 
@@ -691,7 +432,10 @@ class _ChecklistScreenState extends State<ChecklistScreen>
 
     return RefreshIndicator(
       color: AppColors.primaryGreen,
-      onRefresh: () => widget.state.loadStaffChecklist(forceRefresh: true),
+      onRefresh: () => Future.wait([
+        widget.state.loadStaffChecklist(forceRefresh: true),
+        widget.state.loadStaffChecklistsAndTemplate(),
+      ]),
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -1514,20 +1258,54 @@ class _ChecklistScreenState extends State<ChecklistScreen>
 
   Widget _buildChecklistList(ChecklistStatus? statusFilter) {
     final apiChecklists = widget.state.staffChecklistData?.checklistItems;
-    var baseItems = _items;
+    final Map<String, ChecklistItem> map = {};
+
+    // 1. Live checklist instances from /checklists/?tab=...
+    void addRawInstances(List<Map<String, dynamic>> rawList, ChecklistStatus fallbackStatus) {
+      for (final raw in rawList) {
+        final rawId = raw['id']?.toString() ?? '0';
+        final key = 'api-chk-$rawId';
+        final statusStr = (raw['status'] ?? '').toString().toLowerCase();
+        final st = statusStr == 'completed'
+            ? ChecklistStatus.completed
+            : (statusStr.contains('arrear') ? ChecklistStatus.arears : fallbackStatus);
+        final dept = raw['department_name']?.toString() ??
+            raw['department']?.toString() ??
+            widget.state.currentUser.department;
+        map[key] = ChecklistItem(
+          id: key,
+          title: raw['template_name']?.toString() ?? '$dept SOP Checklist',
+          section: dept,
+          dueTime: raw['submitted_at']?.toString() ??
+              (st == ChecklistStatus.completed ? 'Completed' : 'Today'),
+          status: st,
+          submitterName:
+              raw['submitter_name']?.toString() ?? widget.state.currentUser.name,
+          description: 'Department SOP checklist for $dept.',
+          notes: raw['operation_date']?.toString() ?? raw['date']?.toString(),
+        );
+      }
+    }
+
+    addRawInstances(widget.state.staffChecklistsPending, ChecklistStatus.pending);
+    addRawInstances(widget.state.staffChecklistsCompleted, ChecklistStatus.completed);
+    addRawInstances(widget.state.staffChecklistsArrears, ChecklistStatus.arears);
+
+    // 2. Staff Checklist Overview items from /staff/checklist/
     if (apiChecklists != null && apiChecklists.isNotEmpty) {
-      final converted = apiChecklists.map((e) => e.toChecklistItem()).toList();
-      final Map<String, ChecklistItem> map = {};
-      for (final it in converted) {
+      for (final e in apiChecklists) {
+        final it = e.toChecklistItem();
         map[it.id] = it;
       }
-      for (final it in _items) {
-        if (!map.containsKey(it.id)) {
-          map[it.id] = it;
-        }
-      }
-      baseItems = map.values.toList();
     }
+
+    // 3. Newly created/local items
+    for (final it in _items) {
+      if (!map.containsKey(it.id)) {
+        map[it.id] = it;
+      }
+    }
+    final baseItems = map.values.toList();
 
     var filtered = baseItems;
 
@@ -1584,6 +1362,37 @@ class _ChecklistScreenState extends State<ChecklistScreen>
                     ),
                   ),
                 ),
+              if (_searchQuery.isEmpty && _selectedSectionFilter == null) ...[
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryGreen,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  icon: const Icon(Icons.playlist_add_check_rounded, size: 18),
+                  label: Text(
+                    'Initialize Today\'s Checklist',
+                    style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
+                  ),
+                  onPressed: () async {
+                    final created =
+                        await widget.state.createTodayChecklistWithApi();
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          created != null
+                              ? 'Today\'s department SOP checklist ready'
+                              : 'Could not initialize today\'s checklist',
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
             ],
           ),
         ),

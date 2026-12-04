@@ -151,24 +151,36 @@ class GmBranchInfo {
 
   factory GmBranchInfo.fromApiJson(Map<String, dynamic> json) {
     final rawId = json['id'];
-    final int numericId = rawId is int ? rawId : (int.tryParse(rawId?.toString() ?? '1') ?? 1);
-    final String branchCode = json['code']?.toString() ?? 'DF-$numericId';
+    final int numericId = rawId is int ? rawId : (int.tryParse(rawId?.toString() ?? '0') ?? 0);
+    final String branchCode = json['code']?.toString() ?? '';
     final String name = json['name']?.toString() ?? 'Branch #$numericId';
-    final String location = json['location']?.toString() ?? name;
-    final String manager = json['store_manager']?.toString() ?? json['manager_name']?.toString() ?? 'Store Manager';
+    final String location = json['location']?.toString() ??
+        json['address']?.toString() ??
+        (branchCode.isNotEmpty ? branchCode : name);
+    final String manager = json['store_manager']?.toString() ??
+        json['manager_name']?.toString() ??
+        'Unassigned';
 
-    int deptCount = 9;
+    List<String> deptNames = [];
+    int deptCount = 0;
     if (json['departments'] is int) {
       deptCount = json['departments'] as int;
     } else if (json['departments'] is List) {
-      deptCount = (json['departments'] as List).length;
+      final rawDepts = json['departments'] as List;
+      deptCount = rawDepts.length;
+      deptNames = rawDepts
+          .map((e) => e is Map ? (e['name']?.toString() ?? '') : e.toString())
+          .where((s) => s.trim().isNotEmpty)
+          .toList();
+    } else if (json['department_count'] is int) {
+      deptCount = json['department_count'] as int;
     }
 
     final int staff = json['staff_members'] is int
         ? json['staff_members'] as int
-        : (json['staff_count'] is int ? json['staff_count'] as int : 35);
+        : (json['staff_count'] is int ? json['staff_count'] as int : 0);
 
-    double compliance = 0.94;
+    double compliance = 0.0;
     if (json['compliance_percentage'] is num) {
       compliance = (json['compliance_percentage'] as num) / 100.0;
     } else if (json['compliance_rate'] is num) {
@@ -179,8 +191,8 @@ class GmBranchInfo {
 
     final String status = json['status']?.toString() ??
         (compliance >= 0.95
-            ? '100% TOP PERFORMANCE'
-            : (compliance < 0.85 ? '84% AT-RISK' : '94% COMPLIANT'));
+            ? 'TOP PERFORMANCE'
+            : (compliance > 0 && compliance < 0.85 ? 'AT-RISK' : 'ACTIVE'));
 
     final tasksSummary = json['tasks_summary'] is Map<String, dynamic>
         ? json['tasks_summary'] as Map<String, dynamic>
@@ -194,10 +206,10 @@ class GmBranchInfo {
     return GmBranchInfo(
       id: 'br-$numericId',
       numericId: numericId,
-      branchCode: branchCode,
+      branchCode: branchCode.isNotEmpty ? branchCode : null,
       name: name,
       location: location,
-      address: location,
+      address: json['address']?.toString() ?? location,
       managerName: manager,
       departmentCount: deptCount,
       staffCount: staff,
@@ -207,17 +219,7 @@ class GmBranchInfo {
       overdueTasks: overdue,
       complianceRate: compliance,
       performanceLevel: status,
-      departments: const [
-        'Fresh Produce',
-        'Dairy & Chilled Foods',
-        'Meat & Butchery',
-        'Fresh Bakery',
-        'Dry Grocery & Beverages',
-        'Household & Personal Care',
-        'Inventory & Warehouse',
-        'Sales and Operations',
-        'Customer Relations (CRM)',
-      ],
+      departments: deptNames,
     );
   }
 }
@@ -420,23 +422,25 @@ class GmDepartmentInfo {
 
   factory GmDepartmentInfo.fromApiJson(Map<String, dynamic> json) {
     final rawId = json['id'];
-    final int numericId = rawId is int ? rawId : (int.tryParse(rawId?.toString() ?? '1') ?? 1);
+    final int numericId = rawId is int ? rawId : (int.tryParse(rawId?.toString() ?? '0') ?? 0);
     final String name = json['name']?.toString() ?? 'Department #$numericId';
 
-    final String managerRaw = json['department_manager']?.toString() ?? 'Department Manager';
+    final String managerRaw = json['department_manager']?.toString() ??
+        json['manager_name']?.toString() ??
+        'Unassigned';
     String mgrName = managerRaw;
-    String mgrPhone = '+91 98451 11000';
+    String mgrPhone = json['manager_phone']?.toString() ?? json['phone']?.toString() ?? '';
     if (managerRaw.contains('(') && managerRaw.contains(')')) {
       final parts = managerRaw.split('(');
       mgrName = parts[0].trim();
       mgrPhone = parts[1].replaceAll(')', '').trim();
     }
 
-    final String checklistStatus = json['checklist_submission']?.toString() ?? 'Completed';
-    final String sectionArrangement = json['section_arrangement']?.toString() ?? 'On-Time (09:30 AM)';
-    final String sectionRegisters = json['section_registers']?.toString() ?? 'Submitted (2 Registers)';
+    final String checklistStatus = json['checklist_submission']?.toString() ?? 'Pending';
+    final String sectionArrangement = json['section_arrangement']?.toString() ?? 'Pending';
+    final String sectionRegisters = json['section_registers']?.toString() ?? 'Pending';
 
-    double perf = 1.0;
+    double perf = 0.0;
     if (json['performance_percentage'] is num) {
       perf = (json['performance_percentage'] as num) / 100.0;
     } else if (json['performance_score'] is num) {
@@ -491,6 +495,7 @@ class GmDepartmentInfo {
       name: name,
       managerName: mgrName,
       managerPhone: mgrPhone,
+      branch: json['branch_name']?.toString() ?? json['branch']?.toString() ?? '',
       assignedTasks: assigned > 0 ? assigned : (pending + completed + overdue),
       pendingTasks: pending,
       completedTasks: completed,
@@ -540,32 +545,52 @@ class GmDailyReportSubmissionItem {
     final rawId = json['id'];
     final idStr = 'rep-$rawId';
     final title = json['report_title']?.toString() ?? 'Daily Operations Report';
-    final module = json['module']?.toString() ?? '1-7';
-    final entity = json['entity']?.toString() ?? 'DF-MAIN - DayFresh Main Store';
-    final submitter = json['submitter']?.toString() ?? 'Department Manager';
-    final subStatus = json['submission_status']?.toString() ?? 'ON-TIME SUBMISSION';
-    final answersCount = json['answers_count'] is int ? json['answers_count'] as int : 12;
+    final module = json['module']?.toString() ?? '';
+    final entity = json['entity']?.toString() ?? json['branch_name']?.toString() ?? '';
+    final submitter = json['submitter']?.toString() ?? json['submitter_name']?.toString() ?? 'Unknown';
+    final subStatus = json['submission_status']?.toString() ?? json['status']?.toString() ?? '';
+    final answersCount = json['answers_count'] is int ? json['answers_count'] as int : 0;
     final action = json['action']?.toString() ?? 'Inspect Responses';
+    final parsedDate = DateTime.tryParse(
+          json['submitted_at']?.toString() ?? json['created_at']?.toString() ?? '',
+        )?.toLocal() ??
+        DateTime.now();
+
+    final rawAnswers = json['answers'];
+    final parsedAnswers = <Map<String, String>>[];
+    if (rawAnswers is List) {
+      for (final a in rawAnswers) {
+        if (a is Map) {
+          parsedAnswers.add({
+            'q': a['question']?.toString() ?? a['q']?.toString() ?? '',
+            'a': a['answer']?.toString() ?? a['a']?.toString() ?? '',
+          });
+        }
+      }
+    }
+
+    final rawFiles = json['attached_files'] ?? json['files'];
+    final parsedFiles = rawFiles is List
+        ? rawFiles.map((f) => f.toString()).where((s) => s.isNotEmpty).toList()
+        : <String>[];
 
     final bool isArr = subStatus.toLowerCase().contains('arrear') || subStatus.toLowerCase().contains('late');
 
     return GmDailyReportSubmissionItem(
       id: idStr,
       reportTitle: title,
-      moduleCode: 'Module $module',
+      moduleCode: module.isNotEmpty ? 'Module $module' : 'Report',
       branch: entity,
-      department: entity.contains('-') ? entity.split('-').last.trim() : 'Operations',
+      department: json['department_name']?.toString() ??
+          (entity.contains('-') ? entity.split('-').last.trim() : ''),
       submitter: submitter,
-      submissionDate: DateTime.now(),
+      submissionDate: parsedDate,
       status: subStatus,
       isArrears: isArr,
-      answersCount: answersCount,
+      answersCount: answersCount > 0 ? answersCount : parsedAnswers.length,
       action: action,
-      answers: [
-        {'q': 'Daily operational checklist checkpoints verified?', 'a': 'All section items verified and confirmed.'},
-        {'q': 'Staff attendance and roster coverage confirmed?', 'a': 'On-duty roster active.'},
-      ],
-      attachedFiles: ['Operations_Report_$rawId.pdf'],
+      answers: parsedAnswers,
+      attachedFiles: parsedFiles,
     );
   }
 }
@@ -600,13 +625,30 @@ class GmSectionDisplayItem {
   factory GmSectionDisplayItem.fromApiJson(Map<String, dynamic> json) {
     final rawId = json['id'];
     final idStr = 'disp-$rawId';
-    final dept = json['department']?.toString() ?? 'Section';
-    final task = json['task']?.toString() ?? 'Section Arrangement ($dept)';
-    final location = json['location']?.toString() ?? 'DayFresh Main Store';
-    final lead = json['lead']?.toString() ?? 'Department Lead';
-    final status = json['status']?.toString() ?? 'SUBMITTED ON-TIME';
-    final desc = json['description']?.toString() ?? 'Morning section arrangement completed.';
-    final photosCount = json['photos_count'] is int ? json['photos_count'] as int : 2;
+    final dept = json['department']?.toString() ?? json['department_name']?.toString() ?? '';
+    final task = json['task']?.toString() ?? json['section_name']?.toString() ?? 'Section Arrangement ($dept)';
+    final location = json['location']?.toString() ?? json['branch_name']?.toString() ?? '';
+    final lead = json['lead']?.toString() ?? json['submitter_name']?.toString() ?? '';
+    final status = json['status']?.toString() ?? '';
+    final desc = json['description']?.toString() ?? json['notes']?.toString() ?? '';
+    final parsedDate = DateTime.tryParse(
+          json['submitted_at']?.toString() ?? json['created_at']?.toString() ?? '',
+        )?.toLocal() ??
+        DateTime.now();
+
+    final rawPhotos = json['photos'] ?? json['images'] ?? json['photo_urls'];
+    final parsedPhotos = <String>[];
+    if (rawPhotos is List) {
+      for (final p in rawPhotos) {
+        if (p is Map) {
+          final url = p['image']?.toString() ?? p['url']?.toString() ?? '';
+          if (url.isNotEmpty) parsedPhotos.add(url);
+        } else if (p.toString().isNotEmpty) {
+          parsedPhotos.add(p.toString());
+        }
+      }
+    }
+    final photosCount = json['photos_count'] is int ? json['photos_count'] as int : parsedPhotos.length;
 
     final bool isArr = status.toLowerCase().contains('arrear') ||
         status.toLowerCase().contains('delayed') ||
@@ -617,12 +659,9 @@ class GmSectionDisplayItem {
       branch: location,
       department: dept,
       sectionName: task,
-      submissionDate: DateTime.now(),
+      submissionDate: parsedDate,
       submitterName: lead,
-      photoUrls: [
-        'https://images.unsplash.com/photo-1542838132-92c53300491e?w=500&auto=format&fit=crop&q=60',
-        'https://images.unsplash.com/photo-1578916171728-46686eac8d58?w=500&auto=format&fit=crop&q=60',
-      ],
+      photoUrls: parsedPhotos,
       status: status,
       isArrears: isArr,
       notes: desc,
@@ -656,27 +695,44 @@ class GmRegisterSubmissionItem {
     required this.notes,
     required this.fileNames,
     this.status = 'Verified',
-    this.documentsCount = 1,
+    this.documentsCount = 0,
     this.action = 'Inspect',
   });
 
   factory GmRegisterSubmissionItem.fromApiJson(Map<String, dynamic> json) {
     final rawId = json['id'];
     final idStr = 'reg-$rawId';
-    final regName = json['register_name']?.toString() ?? 'Register Entry';
-    final status = json['status']?.toString() ?? 'VERIFIED';
-    final location = json['location']?.toString() ?? 'DayFresh Main Store';
-    final loggedBy = json['logged_by']?.toString() ?? 'Store Ops';
-    final desc = json['description']?.toString() ?? 'Register entry logged.';
-    final docsCount = json['documents_count'] is int ? json['documents_count'] as int : 1;
+    final regName = json['register_name']?.toString() ?? json['register_type_name']?.toString() ?? 'Register Entry';
+    final status = json['status']?.toString() ?? '';
+    final location = json['location']?.toString() ?? json['branch_name']?.toString() ?? '';
+    final loggedBy = json['logged_by']?.toString() ?? json['submitter_name']?.toString() ?? '';
+    final desc = json['description']?.toString() ?? json['notes']?.toString() ?? '';
+    final parsedDate = DateTime.tryParse(
+          json['created_at']?.toString() ?? json['submitted_at']?.toString() ?? '',
+        )?.toLocal() ??
+        DateTime.now();
+
+    final rawFiles = json['files'] ?? json['attachments'] ?? json['documents'];
+    final parsedFiles = <String>[];
+    if (rawFiles is List) {
+      for (final f in rawFiles) {
+        if (f is Map) {
+          final name = f['file']?.toString() ?? f['name']?.toString() ?? f['url']?.toString() ?? '';
+          if (name.isNotEmpty) parsedFiles.add(name);
+        } else if (f.toString().isNotEmpty) {
+          parsedFiles.add(f.toString());
+        }
+      }
+    }
+    final docsCount = json['documents_count'] is int ? json['documents_count'] as int : parsedFiles.length;
     final action = json['action']?.toString() ?? 'Inspect';
 
     String branch = location;
-    String dept = 'Store Ops';
+    String dept = json['department_name']?.toString() ?? '';
     if (location.contains(',')) {
       final parts = location.split(',');
       branch = parts[0].trim();
-      dept = parts[1].trim();
+      if (dept.isEmpty) dept = parts[1].trim();
     }
 
     return GmRegisterSubmissionItem(
@@ -685,10 +741,10 @@ class GmRegisterSubmissionItem {
       department: dept,
       registerTypeId: regName.toLowerCase().replaceAll(' ', '_'),
       registerTypeName: regName,
-      submissionDate: DateTime.now(),
+      submissionDate: parsedDate,
       submitterName: loggedBy,
       notes: desc,
-      fileNames: ['Register_Document_$rawId.pdf'],
+      fileNames: parsedFiles,
       status: status,
       documentsCount: docsCount,
       action: action,

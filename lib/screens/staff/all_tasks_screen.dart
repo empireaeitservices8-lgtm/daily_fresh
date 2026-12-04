@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../models/task_model.dart';
 import '../../providers/app_state.dart';
@@ -6,8 +6,10 @@ import '../../theme/app_theme.dart';
 import '../../widgets/bottom_nav_bar.dart';
 import '../../widgets/notification_button.dart';
 import '../../widgets/task_card.dart';
+import '../../widgets/task_filter_bar.dart';
 import '../gm/gm_task_creation_screen.dart';
 import '../notifications_screen.dart';
+import 'submit_task_screen.dart';
 import 'task_details_screen.dart';
 
 class AllTasksScreen extends StatefulWidget {
@@ -29,13 +31,21 @@ class AllTasksScreen extends StatefulWidget {
 class _AllTasksScreenState extends State<AllTasksScreen> {
   late int _activeTabIndex;
   final TextEditingController _searchController = TextEditingController();
+  final TaskFilterCriteria _filterCriteria = TaskFilterCriteria();
   String _selectedExecutionLevelFilter = 'All';
-  String _selectedBranchFilter = 'All';
+
+  bool get _isStaff =>
+      !widget.state.isGeneralManager && !widget.state.isStoreManager;
 
   @override
   void initState() {
     super.initState();
-    _activeTabIndex = widget.initialTabIndex;
+    if (_isStaff) {
+      // Staff Task Module (Card 1): 0 = Random Tasks Pending, 1 = Task Completed
+      _activeTabIndex = (widget.initialTabIndex == 1 || widget.initialTabIndex == 3) ? 1 : 0;
+    } else {
+      _activeTabIndex = widget.initialTabIndex;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _fetchTasksForActiveTab();
@@ -44,6 +54,9 @@ class _AllTasksScreenState extends State<AllTasksScreen> {
   }
 
   String? _statusForTabIndex(int index) {
+    if (_isStaff) {
+      return index == 1 ? 'completed' : 'pending';
+    }
     switch (index) {
       case 1:
         return 'pending';
@@ -60,13 +73,18 @@ class _AllTasksScreenState extends State<AllTasksScreen> {
 
   Future<void> _fetchTasksForActiveTab() async {
     final status = _statusForTabIndex(_activeTabIndex);
-    final level = _selectedExecutionLevelFilter != 'All'
+    final level = (!_isStaff && _selectedExecutionLevelFilter != 'All')
         ? _selectedExecutionLevelFilter.toLowerCase().replaceAll('-', '_')
         : null;
     await widget.state.loadTasksByStatus(status: status, level: level);
   }
 
   String _getEmptyStateMessage() {
+    if (_isStaff) {
+      return _activeTabIndex == 1
+          ? 'No completed tasks in log yet'
+          : 'No pending random tasks assigned';
+    }
     switch (_activeTabIndex) {
       case 1:
         return 'No pending tasks found';
@@ -100,10 +118,12 @@ class _AllTasksScreenState extends State<AllTasksScreen> {
           return t.contains(f) || f.contains(t);
         }
 
-        // Apply level filter to compute accurate category counts
-        final allTasksFiltered = widget.state.allTasks
-            .where((t) => matchesLevel(t.executionLevel, _selectedExecutionLevelFilter))
-            .toList();
+        // Apply level filter for GM/SM; for Staff, tasks are automatically scoped by Branch & Department
+        final allTasksFiltered = _isStaff
+            ? List<TaskItem>.from(widget.state.allTasks)
+            : widget.state.allTasks
+                .where((t) => matchesLevel(t.executionLevel, _selectedExecutionLevelFilter))
+                .toList();
 
         final int totalCount = allTasksFiltered.isNotEmpty
             ? allTasksFiltered.length
@@ -118,40 +138,66 @@ class _AllTasksScreenState extends State<AllTasksScreen> {
         final int overdueCount = allTasksFiltered.isNotEmpty
             ? allTasksFiltered.where((t) => t.status == TaskStatus.overdue).length
             : widget.state.overdueTasksCount;
-        final query = _searchController.text.toLowerCase().trim();
+        final int staffPendingTotal = allTasksFiltered
+            .where((t) =>
+                t.status == TaskStatus.pending ||
+                t.status == TaskStatus.inProgress ||
+                t.status == TaskStatus.overdue)
+            .length;
 
         List<TaskItem> displayedTasks;
-        switch (_activeTabIndex) {
-          case 1:
-            displayedTasks = allTasksFiltered.where((t) => t.status == TaskStatus.pending).toList();
-            break;
-          case 2:
-            displayedTasks = allTasksFiltered.where((t) => t.status == TaskStatus.inProgress).toList();
-            break;
-          case 3:
-            displayedTasks = allTasksFiltered.where((t) => t.status == TaskStatus.completed || t.status == TaskStatus.submitted).toList();
-            break;
-          case 4:
-            displayedTasks = allTasksFiltered.where((t) => t.status == TaskStatus.overdue).toList();
-            break;
-          default:
-            displayedTasks = allTasksFiltered;
+        if (_isStaff) {
+          if (_activeTabIndex == 1) {
+            // Tab B: Task Completed (Read-only log of historically submitted tasks)
+            displayedTasks = allTasksFiltered
+                .where((t) => t.status == TaskStatus.completed || t.status == TaskStatus.submitted)
+                .toList();
+          } else {
+            // Tab A: Random Tasks Pending (View and submit outstanding tasks)
+            displayedTasks = allTasksFiltered
+                .where((t) =>
+                    t.status == TaskStatus.pending ||
+                    t.status == TaskStatus.inProgress ||
+                    t.status == TaskStatus.overdue)
+                .toList();
+          }
+        } else {
+          switch (_activeTabIndex) {
+            case 1:
+              displayedTasks = allTasksFiltered.where((t) => t.status == TaskStatus.pending).toList();
+              break;
+            case 2:
+              displayedTasks = allTasksFiltered.where((t) => t.status == TaskStatus.inProgress).toList();
+              break;
+            case 3:
+              displayedTasks = allTasksFiltered.where((t) => t.status == TaskStatus.completed || t.status == TaskStatus.submitted).toList();
+              break;
+            case 4:
+              displayedTasks = allTasksFiltered.where((t) => t.status == TaskStatus.overdue).toList();
+              break;
+            default:
+              displayedTasks = allTasksFiltered;
+          }
         }
 
-        if (_selectedBranchFilter != 'All') {
-          displayedTasks = displayedTasks
-              .where((t) => t.branch.toLowerCase().contains(_selectedBranchFilter.toLowerCase()))
-              .toList();
-        }
+        // Apply Common Filter Options (Branch, Department, Date, Task, Employee, Task Status)
+        displayedTasks = _filterCriteria.apply(displayedTasks);
 
-        if (query.isNotEmpty) {
-          displayedTasks = displayedTasks
-              .where((t) =>
-                  t.title.toLowerCase().contains(query) ||
-                  t.department.toLowerCase().contains(query) ||
-                  t.assignedTo.toLowerCase().contains(query))
-              .toList();
-        }
+        // Build available filter options dynamically from state & tasks
+        final branchOptions = <String>{
+          ...widget.state.branches.map((b) => b.name),
+          ...widget.state.allTasks.map((t) => t.branch).where((b) => b.trim().isNotEmpty),
+        }.toList()
+          ..sort();
+        final departmentOptions = <String>{
+          ...widget.state.allTasks.map((t) => t.department).where((d) => d.trim().isNotEmpty),
+        }.toList()
+          ..sort();
+        final employeeOptions = <String>{
+          ...widget.state.allTasks.map((t) => t.assignedTo).where((e) => e.trim().isNotEmpty),
+          ...widget.state.allTasks.map((t) => t.submitterName).where((e) => e.trim().isNotEmpty),
+        }.toList()
+          ..sort();
 
         return Scaffold(
           backgroundColor: AppColors.scaffoldBackground,
@@ -165,7 +211,11 @@ class _AllTasksScreenState extends State<AllTasksScreen> {
                   )
                 : null,
             title: Text(
-              widget.state.isGeneralManager ? 'GM Tasks & Delegation' : 'All Tasks',
+              widget.state.isGeneralManager
+                  ? 'GM Task Creation & Overview'
+                  : (widget.state.isStoreManager
+                      ? 'Store Manager Tasks'
+                      : 'Task Module'),
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
@@ -242,181 +292,183 @@ class _AllTasksScreenState extends State<AllTasksScreen> {
               : null,
           body: Column(
             children: [
-              // Scrollable Status Tabs: All | Pending | In Progress | Completed | Overdue
+              // Staff Role-Based Branch & Department Scope Banner
+              if (_isStaff)
+                Container(
+                  width: double.infinity,
+                  color: const Color(0xFFECFDF5),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.verified_user_rounded, size: 16, color: AppColors.primaryGreen),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${widget.state.currentUser.storeBranch}  •  ${widget.state.currentUser.department}',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFF065F46),
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+              // Tabs: Staff Card 1 (Tab A: Random Tasks Pending | Tab B: Task Completed) vs GM/SM 5 Tabs
               Container(
                 color: Colors.white,
-                padding: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.only(top: 10),
                 child: Column(
                   children: [
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: Row(
-                        children: [
-                          _buildTabChip(0, 'All ($totalCount)'),
-                          _buildTabChip(1, 'Pending ($pendingCount)'),
-                          _buildTabChip(2, 'In Progress ($inProgressCount)'),
-                          _buildTabChip(3, 'Completed ($completedCount)'),
-                          _buildTabChip(4, 'Overdue ($overdueCount)'),
-                        ],
+                    if (_isStaff)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _buildStaffTab(
+                                0,
+                                'Random Tasks Pending',
+                                staffPendingTotal,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _buildStaffTab(
+                                1,
+                                'Task Completed',
+                                completedCount,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Row(
+                          children: [
+                            _buildTabChip(0, 'All ($totalCount)'),
+                            _buildTabChip(1, 'Pending ($pendingCount)'),
+                            _buildTabChip(2, 'In Progress ($inProgressCount)'),
+                            _buildTabChip(3, 'Completed ($completedCount)'),
+                            _buildTabChip(4, 'Overdue ($overdueCount)'),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
                   ],
                 ),
               ),
 
-              // Execution Level Filter Chips
-              Container(
-                color: Colors.white,
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: Row(
-                  children: [
-                    Text(
-                      'Level: ',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textDark,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: ['All', 'High-Level', 'Mid-Level', 'Lower-Level'].map((lvl) {
-                            final isSel = _selectedExecutionLevelFilter == lvl;
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: ChoiceChip(
-                                label: Text(
-                                  lvl,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
-                                    color: isSel ? Colors.white : AppColors.textDark,
-                                  ),
-                                ),
-                                selected: isSel,
-                                selectedColor: AppColors.primaryGreen,
-                                backgroundColor: const Color(0xFFF8FAFC),
-                                onSelected: (val) {
-                                  setState(() => _selectedExecutionLevelFilter = val ? lvl : 'All');
-                                  _fetchTasksForActiveTab();
-                                },
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Search Bar & Branch Filter Button
-              Container(
-                color: Colors.white,
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Container(
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                        ),
-                        child: TextField(
-                          controller: _searchController,
-                          onChanged: (_) => setState(() {}),
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 13,
-                            color: AppColors.textDark,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: 'Search by task, dept, assignee...',
-                            hintStyle: GoogleFonts.plusJakartaSans(
-                              fontSize: 12.5,
-                              color: AppColors.textLight,
-                            ),
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              color: AppColors.textLight,
-                              size: 18,
-                            ),
-                            suffixIcon: _searchController.text.isNotEmpty
-                                ? IconButton(
-                                    icon: const Icon(Icons.clear_rounded, size: 16),
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      setState(() {});
-                                    },
-                                  )
-                                : null,
-                            border: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(vertical: 9),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: _selectedBranchFilter != 'All'
-                            ? const Color(0xFFDCFCE7)
-                            : Colors.white,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: _selectedBranchFilter != 'All'
-                              ? AppColors.primaryGreen
-                              : const Color(0xFFE2E8F0),
-                        ),
-                      ),
-                      child: IconButton(
-                        icon: Icon(
-                          Icons.storefront_rounded,
-                          color: _selectedBranchFilter != 'All'
-                              ? AppColors.primaryGreen
-                              : AppColors.textDark,
-                          size: 18,
-                        ),
-                        tooltip: 'Filter by Branch',
-                        onPressed: () => _showBranchFilterModal(context),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Active filter indicator if any
-              if (_selectedBranchFilter != 'All')
+              if (_isStaff && _activeTabIndex == 1)
                 Container(
                   width: double.infinity,
-                  color: const Color(0xFFF1F5F9),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  color: const Color(0xFFF8FAFC),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
                   child: Row(
                     children: [
-                      const Icon(Icons.filter_alt_rounded, size: 14, color: AppColors.primaryGreen),
+                      const Icon(Icons.lock_outline_rounded, size: 14, color: AppColors.textMuted),
                       const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'Filtered Branch: $_selectedBranchFilter',
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textDark),
-                          overflow: TextOverflow.ellipsis,
+                      Text(
+                        'Read-only log of historically submitted tasks',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textMuted,
                         ),
-                      ),
-                      InkWell(
-                        onTap: () => setState(() => _selectedBranchFilter = 'All'),
-                        child: const Icon(Icons.close_rounded, size: 14, color: AppColors.textMuted),
                       ),
                     ],
                   ),
                 ),
+
+              // Execution Level Filter Chips (GM / SM only)
+              if (!_isStaff)
+                Container(
+                  color: Colors.white,
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: Row(
+                    children: [
+                      Text(
+                        'Level: ',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textDark,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: ['All', 'Mid-Level', 'Lower-Level'].map((lvl) {
+                              final isSel = _selectedExecutionLevelFilter == lvl;
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: ChoiceChip(
+                                  label: Text(
+                                    lvl,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
+                                      color: isSel ? Colors.white : AppColors.textDark,
+                                    ),
+                                  ),
+                                  selected: isSel,
+                                  selectedColor: AppColors.primaryGreen,
+                                  backgroundColor: const Color(0xFFF8FAFC),
+                                  onSelected: (val) {
+                                    setState(() => _selectedExecutionLevelFilter = val ? lvl : 'All');
+                                    _fetchTasksForActiveTab();
+                                  },
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+              // GM & Store Manager (DM) Task Overview Strip (Created / Pending / Completed / Arrears)
+              if (!_isStaff)
+                Container(
+                  color: Colors.white,
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                  child: Row(
+                    children: [
+                      _buildOverviewStatPill('Total', totalCount, const Color(0xFF1E293B), const Color(0xFFF1F5F9)),
+                      const SizedBox(width: 6),
+                      _buildOverviewStatPill('Pending', pendingCount, const Color(0xFFD97706), const Color(0xFFFEF3C7)),
+                      const SizedBox(width: 6),
+                      _buildOverviewStatPill('Submitted', completedCount, const Color(0xFF16A34A), const Color(0xFFDCFCE7)),
+                      const SizedBox(width: 6),
+                      _buildOverviewStatPill('Arrears', overdueCount + widget.state.arrearsCount, const Color(0xFFDC2626), const Color(0xFFFEE2E2)),
+                    ],
+                  ),
+                ),
+
+              // Common Filter Options: Branch, Department, Date, Task, Employee, Task Status
+              CommonTaskFilterBar(
+                criteria: _filterCriteria,
+                taskSearchController: _searchController,
+                branches: branchOptions,
+                departments: departmentOptions,
+                employees: employeeOptions,
+                showBranchFilter: true,
+                showDepartmentFilter: true,
+                showEmployeeFilter: true,
+                showStatusFilter: true,
+                onChanged: () => setState(() {}),
+              ),
+              const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
 
               // Task Cards List
               Expanded(
@@ -465,20 +517,36 @@ class _AllTasksScreenState extends State<AllTasksScreen> {
                                 itemCount: displayedTasks.length,
                                 itemBuilder: (context, index) {
                                   final task = displayedTasks[index];
+                                  final isCompletedTask =
+                                      task.status == TaskStatus.completed ||
+                                      task.status == TaskStatus.submitted;
                                   return TaskCard(
                                     task: task,
-                                    showDuePrefix: task.status == TaskStatus.pending,
-                                    showSubmittedPrefix: task.status == TaskStatus.submitted,
+                                    showDuePrefix: !isCompletedTask,
+                                    showSubmittedPrefix: isCompletedTask,
                                     onTap: () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) => TaskDetailsScreen(
-                                            task: task,
-                                            state: widget.state,
+                                      if (_isStaff && !isCompletedTask) {
+                                        // System Action: selecting an active pending task opens submission form with auto-filled fields
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) => SubmitTaskScreen(
+                                              task: task,
+                                              state: widget.state,
+                                            ),
                                           ),
-                                        ),
-                                      );
+                                        );
+                                      } else {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) => TaskDetailsScreen(
+                                              task: task,
+                                              state: widget.state,
+                                            ),
+                                          ),
+                                        );
+                                      }
                                     },
                                   );
                                 },
@@ -489,6 +557,61 @@ class _AllTasksScreenState extends State<AllTasksScreen> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildStaffTab(int index, String title, int count) {
+    final bool isSelected = _activeTabIndex == index;
+    return GestureDetector(
+      onTap: () {
+        if (_activeTabIndex != index) {
+          setState(() => _activeTabIndex = index);
+          _fetchTasksForActiveTab();
+        }
+      },
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: isSelected ? AppColors.primaryGreen : const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                  color: isSelected ? Colors.white : AppColors.textDark,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? Colors.white.withValues(alpha: 0.22)
+                    : Colors.white,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                '$count',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: isSelected ? Colors.white : AppColors.primaryGreen,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -521,49 +644,38 @@ class _AllTasksScreenState extends State<AllTasksScreen> {
     );
   }
 
-  void _showBranchFilterModal(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+  Widget _buildOverviewStatPill(
+      String label, int count, Color textColor, Color bgColor) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          children: [
+            Text(
+              '$count',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                color: textColor,
+              ),
+            ),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: textColor,
+              ),
+            ),
+          ],
+        ),
       ),
-      builder: (ctx) {
-        return Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Filter by Authorized Branch',
-                style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 12),
-              ListTile(
-                title: const Text('All Branches'),
-                trailing: _selectedBranchFilter == 'All'
-                    ? const Icon(Icons.check, color: AppColors.primaryGreen)
-                    : null,
-                onTap: () {
-                  setState(() => _selectedBranchFilter = 'All');
-                  Navigator.pop(ctx);
-                },
-              ),
-              ...widget.state.branches.map((b) {
-                final isSel = _selectedBranchFilter == b.name;
-                return ListTile(
-                  title: Text(b.name, style: const TextStyle(fontSize: 13.5)),
-                  trailing: isSel ? const Icon(Icons.check, color: AppColors.primaryGreen) : null,
-                  onTap: () {
-                    setState(() => _selectedBranchFilter = b.name);
-                    Navigator.pop(ctx);
-                  },
-                );
-              }),
-            ],
-          ),
-        );
-      },
     );
   }
 }

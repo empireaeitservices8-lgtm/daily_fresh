@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_model.dart';
@@ -11,6 +13,9 @@ class TokenStorageService {
   static const String _keyUserData = 'df_user_data';
   static const String _keySavedUsername = 'df_saved_username';
   static const String _keySavedAt = 'df_saved_at';
+  static const String _keyDeviceId = 'df_biometric_device_id';
+  static const String _keyBiometricKey = 'df_biometric_key';
+  static const String _keyBiometricEnabled = 'df_biometric_enabled';
 
   static final TokenStorageService instance = TokenStorageService._internal();
   TokenStorageService._internal();
@@ -160,6 +165,81 @@ class TokenStorageService {
       AppLogger.i('🗑️ Auth tokens and session cleared from local storage');
     } catch (e) {
       AppLogger.e('Failed to clear auth session: $e');
+    }
+  }
+
+  /// Return or generate a stable unique device ID for Biometric API registration
+  Future<String> getOrCreateDeviceId() async {
+    try {
+      final prefs = await _getPrefs();
+      final existing = prefs.getString(_keyDeviceId);
+      if (existing != null && existing.isNotEmpty) {
+        return existing;
+      }
+      final rng = Random.secure();
+      final suffix = List.generate(8, (_) => rng.nextInt(16).toRadixString(16)).join();
+      final os = Platform.operatingSystem.toLowerCase();
+      final generated = 'df-$os-$suffix';
+      await prefs.setString(_keyDeviceId, generated);
+      return generated;
+    } catch (_) {
+      return 'df-mobile-device';
+    }
+  }
+
+  /// Human-readable device name sent during POST /auth/biometric/register/
+  String getDeviceName() {
+    final os = Platform.operatingSystem.toLowerCase();
+    if (os == 'android') return 'Android Fingerprint Device';
+    if (os == 'ios') return 'iOS Biometric Device';
+    return 'DayFresh Mobile Device ($os)';
+  }
+
+  /// Persist server-issued biometric_key for passwordless biometric login
+  Future<void> saveBiometricCredential({
+    required String deviceId,
+    required String biometricKey,
+  }) async {
+    try {
+      final prefs = await _getPrefs();
+      await prefs.setString(_keyDeviceId, deviceId);
+      await prefs.setString(_keyBiometricKey, biometricKey);
+      await prefs.setBool(_keyBiometricEnabled, true);
+      AppLogger.i('🔐 Saved biometric credential for device $deviceId');
+    } catch (e) {
+      AppLogger.e('Failed to save biometric credential: $e');
+    }
+  }
+
+  /// Retrieve stored biometric_key for passwordless biometric login
+  Future<String?> getBiometricKey() async {
+    try {
+      final prefs = await _getPrefs();
+      return prefs.getString(_keyBiometricKey);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Check locally persisted biometric toggle flag
+  Future<bool> getBiometricEnabledFlag() async {
+    try {
+      final prefs = await _getPrefs();
+      return prefs.getBool(_keyBiometricEnabled) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Remove locally stored biometric_key when disabled in Profile
+  Future<void> clearBiometricCredential() async {
+    try {
+      final prefs = await _getPrefs();
+      await prefs.remove(_keyBiometricKey);
+      await prefs.setBool(_keyBiometricEnabled, false);
+      AppLogger.i('🗑️ Biometric credential disabled and cleared');
+    } catch (e) {
+      AppLogger.e('Failed to clear biometric credential: $e');
     }
   }
 }

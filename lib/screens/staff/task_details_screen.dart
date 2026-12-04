@@ -60,15 +60,17 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
     final localDeadline = _task.deadline.toLocal();
 
     final createdFormatted =
-        DateFormat('MMMM d, yyyy â€¢ hh:mm a').format(localCreated);
+        DateFormat('MMMM d, yyyy • hh:mm a').format(localCreated);
     final targetFormatted = (localTarget.hour == 0 && localTarget.minute == 0)
         ? DateFormat('MMMM d, yyyy').format(localTarget)
-        : DateFormat('MMMM d, yyyy â€¢ hh:mm a').format(localTarget);
+        : DateFormat('MMMM d, yyyy • hh:mm a').format(localTarget);
     final deadlineFormatted =
-        DateFormat('MMMM d, yyyy â€¢ hh:mm a').format(localDeadline);
+        DateFormat('MMMM d, yyyy • hh:mm a').format(localDeadline);
 
     final isSubmitted =
         _task.status == TaskStatus.submitted || _task.status == TaskStatus.completed;
+    final isStaff =
+        !widget.state.isGeneralManager && !widget.state.isStoreManager;
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
@@ -81,7 +83,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          'Task Details',
+          isSubmitted && isStaff ? 'Completed Task Log' : 'Task Details',
           style: GoogleFonts.plusJakartaSans(
             fontSize: 18,
             fontWeight: FontWeight.w700,
@@ -94,11 +96,12 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
             tooltip: 'Refresh Task Details',
             onPressed: _fetchDetail,
           ),
-          IconButton(
-            icon: const Icon(Icons.delete_outline_rounded, color: Colors.white, size: 22),
-            tooltip: 'Delete Task',
-            onPressed: _confirmDeleteTask,
-          ),
+          if (!isStaff)
+            IconButton(
+              icon: const Icon(Icons.delete_outline_rounded, color: Colors.white, size: 22),
+              tooltip: 'Delete Task',
+              onPressed: _confirmDeleteTask,
+            ),
           const SizedBox(width: 4),
         ],
       ),
@@ -480,6 +483,32 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                         highlightColor: const Color(0xFF16A34A),
                       ),
                     ],
+                    if (_task.executionSpeedLabel != null ||
+                        _task.executionVarianceHours != null) ...[
+                      const Divider(height: 16, color: Color(0xFFF1F5F9)),
+                      _buildDetailRow(
+                        icon: Icons.speed_rounded,
+                        label: 'Execution Variance',
+                        value: [
+                          if (_task.executionSpeedLabel != null)
+                            _task.executionSpeedLabel!,
+                          if (_task.executionVarianceHours != null)
+                            '${_task.executionVarianceHours!.toStringAsFixed(1)}h',
+                        ].join(' • '),
+                      ),
+                    ],
+                    if (_task.closureNote != null &&
+                        _task.closureNote!.isNotEmpty) ...[
+                      const Divider(height: 16, color: Color(0xFFF1F5F9)),
+                      _buildDetailRow(
+                        icon: Icons.lock_rounded,
+                        label: _task.closedBy != null
+                            ? 'GM Closure (${_task.closedBy})'
+                            : 'GM Closure Note',
+                        value: _task.closureNote!,
+                        highlightColor: const Color(0xFF1E3A8A),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -487,7 +516,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
             const SizedBox(height: 24),
 
             // Action Buttons
-            if (widget.state.isGeneralManager) ...[
+            if (widget.state.isGeneralManager || widget.state.isStoreManager) ...[
               Row(
                 children: [
                   Expanded(
@@ -502,39 +531,126 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                       icon: const Icon(Icons.manage_accounts_rounded,
                           color: AppColors.primaryGreen, size: 18),
                       label: Text(
-                        'Reassign',
+                        widget.state.isStoreManager
+                            ? (_task.requiresDmAcknowledgement && !_task.dmAcknowledged
+                                ? 'Acknowledge & Forward'
+                                : 'Forward / Assign')
+                            : 'Reassign',
                         style: GoogleFonts.plusJakartaSans(
                           fontWeight: FontWeight.w700,
-                          fontSize: 14,
+                          fontSize: 12.5,
                           color: AppColors.primaryGreen,
                         ),
                       ),
                       onPressed: () => _showReassignModal(context),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 14),
-                        backgroundColor: AppColors.primaryGreen,
+                        backgroundColor: const Color(0xFF1E3A8A),
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12)),
                         elevation: 1,
                       ),
-                      icon: const Icon(Icons.tune_rounded, size: 18),
+                      icon: const Icon(Icons.verified_user_rounded, size: 18),
                       label: Text(
-                        'Update Status',
+                        'Close Task',
                         style: GoogleFonts.plusJakartaSans(
                           fontWeight: FontWeight.w700,
-                          fontSize: 14,
+                          fontSize: 13.5,
                         ),
                       ),
-                      onPressed: () => _showStatusUpdateDialog(context),
+                      onPressed: () => _showCloseTaskDialog(context),
                     ),
                   ),
                 ],
+              ),
+              if (widget.state.isStoreManager && !isSubmitted) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryGreen,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                      elevation: 1,
+                    ),
+                    icon: const Icon(Icons.send_rounded, size: 18),
+                    label: Text(
+                      'Submit Task Completion',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    onPressed: () {
+                      Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => SubmitTaskScreen(
+                            task: _task,
+                            state: widget.state,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    side: const BorderSide(color: Color(0xFFCBD5E1)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: const Icon(Icons.tune_rounded,
+                      size: 18, color: AppColors.textDark),
+                  label: Text(
+                    'Update Status / Details',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                  onPressed: () => _showStatusUpdateDialog(context),
+                ),
+              ),
+            ] else if (isSubmitted && isStaff) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFECFDF5),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFA7F3D0)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.verified_rounded, color: Color(0xFF059669), size: 20),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Completed • Read-Only Submission Log',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: const Color(0xFF065F46),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ] else ...[
               SizedBox(
@@ -581,6 +697,32 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                   },
                 ),
               ),
+              if (!isSubmitted) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(
+                          color: AppColors.primaryGreen, width: 1.5),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: const Icon(Icons.verified_outlined,
+                        color: AppColors.primaryGreen, size: 18),
+                    label: Text(
+                      'Quick Submit Proof (Auto-Timestamp)',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primaryGreen,
+                      ),
+                    ),
+                    onPressed: () => _showQuickProofSubmitDialog(context),
+                  ),
+                ),
+              ],
             ],
           ],
         ),
@@ -591,27 +733,31 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
   void _showReassignModal(BuildContext context) {
     String selectedLevel = _task.executionLevel;
     String selectedAssignee = _task.assignedTo;
+    int? selectedAssigneeId = _task.assignedToId;
+    bool isLoadingUsers = true;
     final noteController = TextEditingController();
 
-    final assignees = [
-      'Maria Santos (Produce Manager)',
-      'Ahmed Khan (Dairy Manager)',
-      'Elena Rostova (Butchery Lead)',
-      'Priya Sharma (Bakery Head)',
-      'David Chen (Grocery Supervisor)',
-      'Kavita Menon (Household Lead)',
-      'Suresh Kumar (Inventory Lead)',
-      'Priya Nair (Sales Lead)',
-      'Rahul Roy (CRM Lead)',
-      'Marcus Vance (Store Manager)',
-      'Morning Shift Stockers (Team A)',
-      'Evening Shift Handover Crew (Team B)',
-      '${_task.department} Floor Associates Team',
-    ];
+    String levelParamFor(String lvl) =>
+        lvl.toLowerCase().contains('lower') ? 'lower_level' : 'mid_level';
 
-    if (!assignees.contains(selectedAssignee)) {
-      assignees.insert(0, selectedAssignee);
+    Future<void> loadUsers(StateSetter setModalState) async {
+      setModalState(() => isLoadingUsers = true);
+      final users = await widget.state.loadGmAssignableUsers(
+        branch: _task.branchId,
+        department: _task.departmentId,
+        level: levelParamFor(selectedLevel),
+      );
+      if (!mounted) return;
+      setModalState(() {
+        isLoadingUsers = false;
+        if (users.isNotEmpty) {
+          selectedAssignee = users.first.displayLabel;
+          selectedAssigneeId = users.first.id;
+        }
+      });
     }
+
+    bool triggeredInitialLoad = false;
 
     showModalBottomSheet(
       context: context,
@@ -622,6 +768,19 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
+            if (!triggeredInitialLoad) {
+              triggeredInitialLoad = true;
+              Future.microtask(() => loadUsers(setModalState));
+            }
+            final apiUsers = widget.state.assignableUsers;
+            final assignees = <String>[
+              ...apiUsers.map((u) => u.displayLabel),
+              if (apiUsers.isEmpty && selectedAssignee.isNotEmpty) selectedAssignee,
+            ];
+            if (!assignees.contains(selectedAssignee) && assignees.isNotEmpty) {
+              selectedAssignee = assignees.first;
+            }
+
             return Padding(
               padding: EdgeInsets.only(
                 left: 20,
@@ -637,7 +796,9 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Reassign Task (GM Permission)',
+                        widget.state.isStoreManager
+                            ? 'Acknowledge & Forward Task (DM)'
+                            : 'Reassign Task (GM Permission)',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
@@ -657,7 +818,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                   const SizedBox(height: 6),
                   Row(
                     children:
-                        ['High-Level', 'Mid-Level', 'Lower-Level'].map((lvl) {
+                        ['Mid-Level', 'Lower-Level'].map((lvl) {
                       final isSel = selectedLevel == lvl;
                       return Expanded(
                         child: Padding(
@@ -672,7 +833,10 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                             selected: isSel,
                             selectedColor: AppColors.primaryGreen,
                             onSelected: (val) {
-                              if (val) setModalState(() => selectedLevel = lvl);
+                              if (val) {
+                                setModalState(() => selectedLevel = lvl);
+                                loadUsers(setModalState);
+                              }
                             },
                           ),
                         ),
@@ -684,27 +848,39 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                       style:
                           TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 6),
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    initialValue: selectedAssignee,
-                    items: assignees
-                        .map((a) => DropdownMenuItem(
-                            value: a,
-                            child:
-                                Text(a, style: const TextStyle(fontSize: 13))))
-                        .toList(),
-                    onChanged: (val) {
-                      if (val != null) {
-                        setModalState(() => selectedAssignee = val);
-                      }
-                    },
-                    decoration: InputDecoration(
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 10),
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10)),
+                  if (isLoadingUsers)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: assignees.isNotEmpty ? selectedAssignee : null,
+                      items: assignees
+                          .map((a) => DropdownMenuItem(
+                              value: a,
+                              child:
+                                  Text(a, style: const TextStyle(fontSize: 13))))
+                          .toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setModalState(() {
+                            selectedAssignee = val;
+                            final matched = apiUsers.where((u) => u.displayLabel == val);
+                            selectedAssigneeId =
+                                matched.isNotEmpty ? matched.first.id : null;
+                          });
+                        }
+                      },
+                      decoration: InputDecoration(
+                        hintText: assignees.isEmpty ? 'No assignable users found' : null,
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 10),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10)),
+                      ),
                     ),
-                  ),
                   const SizedBox(height: 14),
                   const Text('Reassignment Note:',
                       style:
@@ -732,22 +908,32 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10)),
                       ),
-                      onPressed: () {
+                      onPressed: () async {
+                        final note = noteController.text.trim();
+                        if (selectedAssigneeId != null) {
+                          await widget.state.acknowledgeTaskWithApi(
+                            taskId: _task.id,
+                            assignedToUserId: selectedAssigneeId!,
+                            assignedToName: selectedAssignee,
+                          );
+                        }
                         widget.state.reassignTask(
                           taskId: _task.id,
                           newAssignee: selectedAssignee,
                           newExecutionLevel: selectedLevel,
-                          note: noteController.text.trim(),
+                          note: note,
                         );
-                        Navigator.pop(ctx);
-                        Navigator.pop(context);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                                'Task reassigned to $selectedAssignee ($selectedLevel)'),
-                            backgroundColor: const Color(0xFF16A34A),
-                          ),
-                        );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (context.mounted) {
+                          Navigator.pop(context);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                  'Task reassigned to $selectedAssignee ($selectedLevel)'),
+                              backgroundColor: const Color(0xFF16A34A),
+                            ),
+                          );
+                        }
                       },
                       child: const Text('Confirm Reassignment',
                           style: TextStyle(fontWeight: FontWeight.w700)),
@@ -759,6 +945,161 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
           },
         );
       },
+    );
+  }
+
+  void _showQuickProofSubmitDialog(BuildContext context) {
+    final detailsController = TextEditingController(
+      text: 'Completed task requirements and verified in department.',
+    );
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          'Submit Task Proof',
+          style: GoogleFonts.plusJakartaSans(
+            fontWeight: FontWeight.w700,
+            fontSize: 16,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Submits completion details directly to server (/tasks/${_task.rawId ?? _task.id}/submit/) with automatic server timestamp.',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12,
+                color: AppColors.textMuted,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: detailsController,
+              maxLines: 3,
+              decoration: InputDecoration(
+                hintText: 'Enter completion details...',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryGreen,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              final details = detailsController.text.trim();
+              if (details.isEmpty) return;
+              Navigator.pop(ctx);
+              final ok = await widget.state.submitTaskProofWithApi(
+                taskId: _task.id,
+                details: details,
+              );
+              await _fetchDetail();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      ok
+                          ? 'Task proof submitted & timestamped'
+                          : 'Saved offline; queued for sync',
+                    ),
+                    backgroundColor: ok
+                        ? const Color(0xFF16A34A)
+                        : const Color(0xFFD97706),
+                  ),
+                );
+              }
+            },
+            child: const Text('Submit Proof'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showCloseTaskDialog(BuildContext context) {
+    final noteController = TextEditingController(
+      text: 'Reviewed submission photos and variance report. Approved and closed by GM.',
+    );
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          'Close Task (GM Closure)',
+          style: GoogleFonts.plusJakartaSans(
+            fontWeight: FontWeight.w700,
+            fontSize: 16,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Confirm task closure and record review note:',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12.5,
+                color: AppColors.textMuted,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: noteController,
+              maxLines: 3,
+              decoration: InputDecoration(
+                hintText: 'Enter closure note...',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1E3A8A),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              final note = noteController.text.trim();
+              Navigator.pop(ctx);
+              await widget.state.closeGmTaskWithApi(
+                taskId: _task.id,
+                closureNote: note.isNotEmpty
+                    ? note
+                    : 'Approved and closed by GM.',
+              );
+              await _fetchDetail();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Task closed by GM and notifications sent'),
+                    backgroundColor: Color(0xFF16A34A),
+                  ),
+                );
+              }
+            },
+            child: const Text('Close Task'),
+          ),
+        ],
+      ),
     );
   }
 

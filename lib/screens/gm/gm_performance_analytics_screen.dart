@@ -18,16 +18,96 @@ class GmPerformanceAnalyticsScreen extends StatefulWidget {
 class _GmPerformanceAnalyticsScreenState extends State<GmPerformanceAnalyticsScreen> {
   String _selectedBranch = 'All Branches';
   String _dateRange = 'Last 7 Days';
+  bool _isExporting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        widget.state.loadGmAnalytics();
+        if (widget.state.branches.isEmpty) {
+          widget.state.refreshGmMonitoringBranches();
+        }
+        if (widget.state.departments.isEmpty) {
+          widget.state.refreshGmMonitoringDepartments();
+        }
+        if (widget.state.gmDashboardData == null) {
+          widget.state.refreshGmDashboard();
+        }
+      }
+    });
+  }
+
+  Future<void> _triggerExportJob() async {
+    if (_isExporting) return;
+    setState(() => _isExporting = true);
+    final branchId = _selectedBranch == 'All Branches'
+        ? null
+        : widget.state.resolveBranchId(_selectedBranch);
+    final job = await widget.state.createGmExportJob(
+      format: 'xlsx',
+      reports: const ['checklist', 'task', 'sop_compliance'],
+      branchId: branchId,
+    );
+    if (!mounted) return;
+    setState(() => _isExporting = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          job != null
+              ? 'Export Job #${job.id} (${job.format.toUpperCase()}) queued!'
+              : 'Export request queued (offline / retry later).',
+        ),
+        backgroundColor: job != null ? const Color(0xFF16A34A) : const Color(0xFFD97706),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final branches = widget.state.branches;
-    final departments = widget.state.departments;
+    return ListenableBuilder(
+      listenable: widget.state,
+      builder: (context, _) {
+        final branches = widget.state.branches;
+        final departments = widget.state.departments;
+        final summary = widget.state.gmSummaryModel;
+        final matrix = widget.state.gmComplianceMatrix;
 
-    final topBranches = branches.where((b) => b.isTopPerformance).toList();
-    final atRiskDepartments = departments.where((d) => d.isAtRisk).toList();
+        final topBranches = branches.where((b) => b.isTopPerformance).toList();
+        final atRiskDepartments = departments.where((d) => d.isAtRisk).toList();
 
-    return Scaffold(
+        final selectedBranchVal =
+            _selectedBranch == 'All Branches' ||
+                    branches.any((b) => b.name == _selectedBranch)
+                ? _selectedBranch
+                : 'All Branches';
+
+        final int pendingCount =
+            summary?.operationalTaskPipeline.pending ?? widget.state.pendingTasksCount;
+        final int completedCount =
+            summary?.operationalTaskPipeline.completed ?? widget.state.completedTasksCount;
+        final int totalTasks =
+            summary?.operationalTaskPipeline.total ?? widget.state.totalTasksCount;
+        final int overdueCount =
+            summary?.operationalTaskPipeline.overdue ?? widget.state.overdueTasksCount;
+
+        final double compliancePct =
+            summary?.overallOverview.complianceRate.percentage ??
+                ((matrix?['overall_compliance'] is num)
+                    ? (matrix!['overall_compliance'] as num).toDouble()
+                    : (departments.isNotEmpty
+                        ? (departments
+                                    .map((d) => d.performanceScore * 100)
+                                    .reduce((a, b) => a + b) /
+                                departments.length)
+                        : 0.0));
+
+        final String taskCompletionPct = totalTasks > 0
+            ? '${((completedCount / totalTasks) * 100).toStringAsFixed(1)}%'
+            : '0%';
+
+        return Scaffold(
       backgroundColor: GmColors.background,
       appBar: AppBar(
         backgroundColor: GmColors.primaryNavy,
@@ -45,6 +125,17 @@ class _GmPerformanceAnalyticsScreenState extends State<GmPerformanceAnalyticsScr
           ),
         ),
         actions: [
+          IconButton(
+            icon: _isExporting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                  )
+                : const Icon(Icons.download_rounded, color: Colors.white),
+            tooltip: 'Export Compliance Pack (XLSX)',
+            onPressed: _isExporting ? null : _triggerExportJob,
+          ),
           NotificationBellButton(
             count: widget.state.unreadNotifications,
             onTap: () {
@@ -83,7 +174,7 @@ class _GmPerformanceAnalyticsScreenState extends State<GmPerformanceAnalyticsScr
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<String>(
                           isExpanded: true,
-                          value: _selectedBranch,
+                          value: selectedBranchVal,
                           style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppColors.textDark),
                           items: [
                             const DropdownMenuItem(value: 'All Branches', child: Text('All Branches')),
@@ -270,87 +361,98 @@ class _GmPerformanceAnalyticsScreenState extends State<GmPerformanceAnalyticsScr
             _buildSectionHeader('Branch-Wise Compliance Overview'),
             const SizedBox(height: 8),
             Container(
+              width: double.infinity,
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: const Color(0xFFF1F5F9)),
               ),
-              child: Column(
-                children: branches.map((b) {
-                  final pct = (b.complianceRate * 100).round();
-                  final isRisk = b.isAtRisk;
-                  final isTop = b.isTopPerformance;
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              b.name.split('-').first.trim(),
-                              style: GoogleFonts.plusJakartaSans(fontSize: 12.5, fontWeight: FontWeight.w700),
-                            ),
-                            Text(
-                              '$pct%',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                color: isRisk
-                                    ? const Color(0xFFDC2626)
-                                    : isTop
-                                        ? const Color(0xFF16A34A)
-                                        : const Color(0xFF2563EB),
+              child: branches.isEmpty
+                  ? Text(
+                      widget.state.isLoadingBranches
+                          ? 'Loading branch compliance from API...'
+                          : 'No branch compliance data returned from API.',
+                      style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: AppColors.textMuted),
+                    )
+                  : Column(
+                      children: branches.map((b) {
+                        final pct = (b.complianceRate * 100).round();
+                        final isRisk = b.isAtRisk;
+                        final isTop = b.isTopPerformance;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      b.name.split('-').first.trim(),
+                                      style: GoogleFonts.plusJakartaSans(fontSize: 12.5, fontWeight: FontWeight.w700),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  Text(
+                                    '$pct%',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: isRisk
+                                          ? const Color(0xFFDC2626)
+                                          : isTop
+                                              ? const Color(0xFF16A34A)
+                                              : const Color(0xFF2563EB),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: b.complianceRate,
-                            minHeight: 7,
-                            backgroundColor: const Color(0xFFF1F5F9),
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              isRisk
-                                  ? const Color(0xFFDC2626)
-                                  : isTop
-                                      ? const Color(0xFF16A34A)
-                                      : const Color(0xFF2563EB),
-                            ),
+                              const SizedBox(height: 4),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(4),
+                                child: LinearProgressIndicator(
+                                  value: b.complianceRate,
+                                  minHeight: 7,
+                                  backgroundColor: const Color(0xFFF1F5F9),
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    isRisk
+                                        ? const Color(0xFFDC2626)
+                                        : isTop
+                                            ? const Color(0xFF16A34A)
+                                            : const Color(0xFF2563EB),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                      ],
+                        );
+                      }).toList(),
                     ),
-                  );
-                }).toList(),
-              ),
             ),
             const SizedBox(height: 16),
 
-            // Operational Trends Grid (Pending, Overdue, Checklist, Reports)
+            // Operational Trends Grid (Live API Data)
             _buildSectionHeader('Operational Submission & Task Trends'),
             const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
                   child: _buildTrendMetricCard(
-                    title: 'Pending Tasks Trend',
-                    value: '${widget.state.pendingTasksCount}',
-                    subtitle: 'Down 12% vs last week',
-                    icon: Icons.trending_down_rounded,
-                    color: const Color(0xFF16A34A),
+                    title: 'Pending Tasks',
+                    value: '$pendingCount',
+                    subtitle: 'Out of $totalTasks total',
+                    icon: Icons.hourglass_top_rounded,
+                    color: const Color(0xFF2563EB),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: _buildTrendMetricCard(
-                    title: 'Overdue Tasks Trend',
-                    value: '${widget.state.overdueTasksCount}',
-                    subtitle: '1 urgent in Calicut',
+                    title: 'Overdue Tasks',
+                    value: '$overdueCount',
+                    subtitle: '${branches.where((b) => b.overdueTasks > 0).length} branches affected',
                     icon: Icons.warning_rounded,
                     color: const Color(0xFFDC2626),
                   ),
@@ -362,9 +464,9 @@ class _GmPerformanceAnalyticsScreenState extends State<GmPerformanceAnalyticsScr
               children: [
                 Expanded(
                   child: _buildTrendMetricCard(
-                    title: 'Checklist Completion',
-                    value: '96.4%',
-                    subtitle: 'Modules 1â€“7 On Track',
+                    title: 'Overall Compliance',
+                    value: '${compliancePct.toStringAsFixed(1)}%',
+                    subtitle: '${departments.length} departments synced',
                     icon: Icons.task_alt_rounded,
                     color: const Color(0xFF0284C7),
                   ),
@@ -372,11 +474,11 @@ class _GmPerformanceAnalyticsScreenState extends State<GmPerformanceAnalyticsScr
                 const SizedBox(width: 10),
                 Expanded(
                   child: _buildTrendMetricCard(
-                    title: 'Report Submissions',
-                    value: '91.8%',
-                    subtitle: '2 Arrears overrides',
+                    title: 'Task Completion',
+                    value: taskCompletionPct,
+                    subtitle: '$completedCount completed • ${widget.state.gmExportJobs.length} exports',
                     icon: Icons.fact_check_rounded,
-                    color: const Color(0xFFD97706),
+                    color: const Color(0xFF16A34A),
                   ),
                 ),
               ],
@@ -385,6 +487,8 @@ class _GmPerformanceAnalyticsScreenState extends State<GmPerformanceAnalyticsScr
           ],
         ),
       ),
+    );
+      },
     );
   }
 

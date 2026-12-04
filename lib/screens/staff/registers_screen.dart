@@ -35,43 +35,67 @@ class _RegistersScreenState extends State<RegistersScreen>
   final Set<String> _selectedRegisterIds = {'wastage', 'fefo'};
   final TextEditingController _notesController = TextEditingController();
 
-  final List<String> _attachedFiles = [
-    'Daily_Wastage_Log_15May.xlsx',
-    'Chilled_FEFO_Tracker.docx',
-  ];
+  final List<String> _attachedFiles = [];
+  final List<String> _attachedFilePaths = [];
 
-  final List<RegisterSubmission> _submissions = [
-    RegisterSubmission(
-      id: 'reg-1',
-      submissionDate: DateTime.now().subtract(const Duration(minutes: 45)),
-      department: 'Sales and Operations',
-      selectedRegisterIds: ['wastage', 'fefo'],
-      notes: 'Recorded 4 damaged fruit packs in wastage and rotated dairy milk.',
-      fileNames: ['Daily_Wastage_Log.xlsx', 'Chilled_FEFO_Tracker.docx'],
-    ),
-    RegisterSubmission(
-      id: 'reg-2',
-      submissionDate: DateTime.now().subtract(const Duration(hours: 1, minutes: 30)),
-      department: 'Inventory & Warehouse',
-      selectedRegisterIds: ['inward', 'prod_pack'],
-      notes: 'Morning supplier shipment received: 45 crates verified against PO.',
-      fileNames: ['Inward_DC_Truck4.pdf', 'Packing_Slip.xlsx'],
-    ),
-    RegisterSubmission(
-      id: 'reg-3',
-      submissionDate: DateTime.now().subtract(const Duration(days: 1)),
-      department: 'Customer Relations (CRM)',
-      selectedRegisterIds: ['complaint'],
-      notes: 'Customer query regarding missing price tag on organic tea resolved.',
-      fileNames: ['Complaint_Log_Ticket89.docx'],
-    ),
-  ];
+  final List<RegisterSubmission> _submissions = [];
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-    _selectedDepartment = _operationsDepartments.first;
+    final userDept = widget.state?.currentUser.department ?? '';
+    _selectedDepartment = _operationsDepartments.contains(userDept)
+        ? userDept
+        : _operationsDepartments.first;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _syncFromApi();
+      }
+    });
+  }
+
+  Future<void> _syncFromApi() async {
+    final state = widget.state;
+    if (state == null) return;
+    await state.loadRegistersWithApi();
+    if (!mounted) return;
+    final loaded = state.staffRegisterSubmissions.map((raw) {
+      final dt = DateTime.tryParse(
+            raw['submitted_at']?.toString() ??
+                raw['created_at']?.toString() ??
+                raw['date']?.toString() ??
+                '',
+          )?.toLocal() ??
+          DateTime.now();
+      return RegisterSubmission(
+        id: raw['id']?.toString() ?? 'reg',
+        submissionDate: dt,
+        department: raw['department_name']?.toString() ??
+            raw['department']?.toString() ??
+            state.currentUser.department,
+        selectedRegisterIds: [
+          raw['register_type_name']?.toString() ??
+              raw['register_type']?.toString() ??
+              'register',
+        ],
+        submitterName:
+            raw['submitter_name']?.toString() ?? state.currentUser.name,
+        notes: raw['summary_numbers']?.toString() ??
+            raw['notes']?.toString() ??
+            'Submitted via API',
+        fileNames: raw['images'] is List
+            ? (raw['images'] as List).map((e) => e.toString()).toList()
+            : const <String>[],
+      );
+    }).toList();
+    if (loaded.isNotEmpty) {
+      setState(() {
+        _submissions
+          ..clear()
+          ..addAll(loaded);
+      });
+    }
   }
 
   @override
@@ -102,10 +126,26 @@ class _RegistersScreenState extends State<RegistersScreen>
       _isUploading = true;
     });
 
-    await Future.delayed(const Duration(milliseconds: 350));
+    final submitter = widget.state?.currentUser.name ?? 'Staff';
+    final state = widget.state;
+    bool apiOk = false;
+    if (state != null) {
+      final apiRegTypes = state.staffRegisterTypes;
+      final dynamic firstTypeId = apiRegTypes.isNotEmpty
+          ? (apiRegTypes.first['id'] ?? _selectedRegisterIds.first)
+          : _selectedRegisterIds.first;
+      apiOk = await state.submitRegisterWithApi(
+        registerTypeId: firstTypeId,
+        summaryNumbers: {
+          'total_entries': _selectedRegisterIds.length,
+          'variance_value': 0,
+          'notes': _notesController.text.trim(),
+        },
+        filePaths: List<String>.from(_attachedFilePaths),
+        date: DateFormat('yyyy-MM-dd').format(DateTime.now()),
+      );
+    }
     if (!mounted) return;
-
-    final submitter = widget.state?.currentUser.name ?? 'Juan Dela Cruz';
 
     final newSub = RegisterSubmission(
       id: 'reg-${DateTime.now().millisecondsSinceEpoch}',
@@ -119,21 +159,25 @@ class _RegistersScreenState extends State<RegistersScreen>
       fileNames: List.from(_attachedFiles),
     );
 
-    widget.state?.markSectionRegistersUploaded();
-    widget.state?.offlineService.enqueueSubmission(
-      type: OfflineItemType.sectionRegister,
-      title: 'Registers: ${_selectedRegisterIds.join(", ")}',
-      submitter: submitter,
-      payload: {
-        'department': _selectedDepartment,
-        'registers': _selectedRegisterIds.toList(),
-        'files': _attachedFiles,
-      },
-    );
+    state?.markSectionRegistersUploaded();
+    if (!apiOk) {
+      state?.offlineService.enqueueSubmission(
+        type: OfflineItemType.sectionRegister,
+        title: 'Registers: ${_selectedRegisterIds.join(", ")}',
+        submitter: submitter,
+        payload: {
+          'department': _selectedDepartment,
+          'registers': _selectedRegisterIds.toList(),
+          'files': _attachedFiles,
+        },
+      );
+    }
 
     setState(() {
       _submissions.insert(0, newSub);
       _notesController.clear();
+      _attachedFiles.clear();
+      _attachedFilePaths.clear();
       _isUploading = false;
     });
 
@@ -154,9 +198,13 @@ class _RegistersScreenState extends State<RegistersScreen>
         allowedExtensions: ['xlsx', 'xls', 'csv', 'pdf', 'docx'],
       );
       if (files.isNotEmpty && mounted) {
-        final fileName = files.first.name;
+        final picked = files.first;
+        final fileName = picked.name;
         setState(() {
           _attachedFiles.add(fileName);
+          if (picked.path != null && picked.path!.isNotEmpty) {
+            _attachedFilePaths.add(picked.path!);
+          }
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -334,7 +382,7 @@ class _RegistersScreenState extends State<RegistersScreen>
                           border: Border.all(color: const Color(0xFFCBD5E1)),
                         ),
                         child: Text(
-                          'Juan Dela Cruz (Store Manager)',
+                          '${widget.state?.currentUser.name ?? 'Staff'} (${widget.state?.currentUser.role ?? 'Staff'})',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -435,7 +483,11 @@ class _RegistersScreenState extends State<RegistersScreen>
                                 tooltip: 'Remove file',
                                 onPressed: () {
                                   setState(() {
+                                    final idx = _attachedFiles.indexOf(f);
                                     _attachedFiles.remove(f);
+                                    if (idx >= 0 && idx < _attachedFilePaths.length) {
+                                      _attachedFilePaths.removeAt(idx);
+                                    }
                                   });
                                 },
                               ),

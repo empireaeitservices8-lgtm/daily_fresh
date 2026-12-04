@@ -390,7 +390,9 @@ class _GmDepartmentMonitoringScreenState extends State<GmDepartmentMonitoringScr
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Dept Manager: ${dept.managerName} (${dept.managerPhone})',
+                            dept.managerPhone.isNotEmpty
+                                ? 'Dept Manager: ${dept.managerName} (${dept.managerPhone})'
+                                : 'Dept Manager: ${dept.managerName}',
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 11.5,
                               color: AppColors.textMuted,
@@ -606,7 +608,9 @@ class _GmDepartmentMonitoringScreenState extends State<GmDepartmentMonitoringScr
                           style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800),
                         ),
                         Text(
-                          'Manager: ${dept.managerName} (${dept.managerPhone})',
+                          dept.managerPhone.isNotEmpty
+                              ? 'Manager: ${dept.managerName} (${dept.managerPhone})'
+                              : 'Manager: ${dept.managerName}',
                           style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppColors.textMuted),
                         ),
                       ],

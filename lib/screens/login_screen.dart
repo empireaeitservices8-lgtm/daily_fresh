@@ -98,6 +98,23 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
+      final biometricKey = await TokenStorageService.instance.getBiometricKey();
+      final hasSaved = await TokenStorageService.instance.hasSavedSession();
+
+      if ((biometricKey == null || biometricKey.isEmpty) && !hasSaved) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+                'Biometric login is not enabled on this device yet. Please sign in with your password and enable Biometric Login in Profile.'),
+            backgroundColor: Color(0xFFD97706),
+            duration: Duration(seconds: 4),
+          ),
+        );
+        setState(() => _isLoading = false);
+        return;
+      }
+
       final bool canAuthenticateWithBiometrics = await _localAuth.canCheckBiometrics;
       final bool canAuthenticate =
           canAuthenticateWithBiometrics || await _localAuth.isDeviceSupported();
@@ -128,8 +145,14 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
 
-      // Check if we have a saved token in storage to restore session
-      final hasSaved = await TokenStorageService.instance.hasSavedSession();
+      // Step 04 & 05: Passwordless Biometric Login API when device key is registered
+      if (biometricKey != null && biometricKey.isNotEmpty) {
+        await widget.state.loginWithBiometricApi();
+        AppLogger.i('⚡ Biometric login succeeded via /auth/biometric/login/');
+        return;
+      }
+
+      // Fallback: Restore valid persistent session if available
       if (hasSaved) {
         final restored = await widget.state.checkAutoLogin();
         if (restored) {
@@ -137,16 +160,6 @@ class _LoginScreenState extends State<LoginScreen> {
           return;
         }
       }
-
-      // If no saved token found in storage, call login API with identifier
-      final usernameInput = _usernameController.text.trim();
-      final identifier = usernameInput.isNotEmpty ? usernameInput : 'newstaff';
-      final pass = identifier == 'newstaff' ? 'pass123' : 'password123';
-
-      await widget.state.loginWithApi(
-        username: identifier,
-        password: pass,
-      );
     } catch (e) {
       if (mounted) {
         setState(() {

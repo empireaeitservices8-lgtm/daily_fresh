@@ -1,5 +1,7 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import '../../models/checklist_model.dart';
 import '../../providers/app_state.dart';
@@ -157,29 +159,45 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
     );
   }
 
-  void _attachMockPhoto() {
-    setState(() {
-      _attachedFiles.add('Photo_Floor_Audit_${_attachedFiles.length + 1}.jpg');
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Display inspection photo attached'),
-        duration: Duration(seconds: 1),
-      ),
-    );
+  Future<void> _attachPhoto() async {
+    try {
+      final photo = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        imageQuality: 85,
+      );
+      if (photo != null && mounted) {
+        setState(() {
+          _attachedFiles.add(photo.path);
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not pick photo: $e')),
+        );
+      }
+    }
   }
 
-  void _attachMockDocument(String extension) {
-    setState(() {
-      _attachedFiles.add(
-          'Handover_Report_${DateFormat('ddMM').format(_operationDate)}.$extension');
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Document attached: .$extension file'),
-        duration: const Duration(seconds: 1),
-      ),
-    );
+  Future<void> _attachDocument(String extension) async {
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: [extension, 'pdf', 'csv'],
+      );
+      if (files.isNotEmpty && mounted) {
+        final name = files.first.path ?? files.first.name;
+        setState(() {
+          _attachedFiles.add(name);
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not pick document: $e')),
+        );
+      }
+    }
   }
 
   void _handleSave({required bool submitNow}) async {
@@ -819,7 +837,7 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                           label: const Text('Add Photo',
                               style: TextStyle(
                                   fontSize: 12, fontWeight: FontWeight.w600)),
-                          onPressed: _attachMockPhoto,
+                          onPressed: _attachPhoto,
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -836,7 +854,7 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                           label: const Text('.xlsx Excel',
                               style: TextStyle(
                                   fontSize: 12, fontWeight: FontWeight.w600)),
-                          onPressed: () => _attachMockDocument('xlsx'),
+                          onPressed: () => _attachDocument('xlsx'),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -853,7 +871,7 @@ class _CreateChecklistScreenState extends State<CreateChecklistScreen> {
                           label: const Text('.docx Log',
                               style: TextStyle(
                                   fontSize: 12, fontWeight: FontWeight.w600)),
-                          onPressed: () => _attachMockDocument('docx'),
+                          onPressed: () => _attachDocument('docx'),
                         ),
                       ),
                     ],

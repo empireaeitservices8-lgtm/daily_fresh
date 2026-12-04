@@ -24,6 +24,7 @@ class SubmitTaskScreen extends StatefulWidget {
 }
 
 class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
+  late TaskItem _selectedTask;
   late TextEditingController _skuCountController;
   late TextEditingController _discrepancyDetailsController;
   late TextEditingController _actionsTakenController;
@@ -37,23 +38,70 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
   @override
   void initState() {
     super.initState();
+    _selectedTask = widget.task;
     _skuCountController = TextEditingController(
-      text: widget.task.skuCount != null ? '${widget.task.skuCount}' : '',
+      text: _selectedTask.skuCount != null ? '${_selectedTask.skuCount}' : '',
     );
-    _discrepancyValue = (widget.task.discrepancyFound == true) ? 'Yes' : 'No';
+    _discrepancyValue = (_selectedTask.discrepancyFound == true) ? 'Yes' : 'No';
     _discrepancyDetailsController = TextEditingController(
-      text: widget.task.discrepancyDetails ?? '',
+      text: _selectedTask.discrepancyDetails ?? '',
     );
     _actionsTakenController = TextEditingController(
-      text: widget.task.actionsTaken ?? '',
+      text: _selectedTask.actionsTaken ?? '',
     );
     _notesController = TextEditingController(
       text: '',
     );
-    _photos = List<String>.from(widget.task.photoUrls);
-    if (widget.task.attachedFiles.isNotEmpty) {
-      _attachedDocuments.addAll(widget.task.attachedFiles);
+    _photos = List<String>.from(_selectedTask.photoUrls);
+    if (_selectedTask.attachedFiles.isNotEmpty) {
+      _attachedDocuments.addAll(_selectedTask.attachedFiles);
     }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _prefillServerSubmission();
+      }
+    });
+  }
+
+  Future<void> _prefillServerSubmission() async {
+    final existing =
+        await widget.state.loadStaffTaskSubmissionDetail(_selectedTask.id);
+    if (!mounted || existing == null) return;
+    final sub = existing['submission'] is Map<String, dynamic>
+        ? existing['submission'] as Map<String, dynamic>
+        : existing;
+    final sku = sub['sku_count_checked'] ?? sub['sku_count'];
+    final notes = sub['challenges_notes']?.toString() ?? '';
+    final actions = sub['actions_taken']?.toString() ?? '';
+    setState(() {
+      if (sku != null && _skuCountController.text.isEmpty) {
+        _skuCountController.text = sku.toString();
+      }
+      if (sub['discrepancy_found'] != null) {
+        _discrepancyValue = (sub['discrepancy_found'] == true) ? 'Yes' : 'No';
+      }
+      if (notes.isNotEmpty && _discrepancyDetailsController.text.isEmpty) {
+        _discrepancyDetailsController.text = notes;
+      }
+      if (actions.isNotEmpty && _actionsTakenController.text.isEmpty) {
+        _actionsTakenController.text = actions;
+      }
+    });
+  }
+
+  void _onSelectPendingTask(TaskItem task) {
+    setState(() {
+      _selectedTask = task;
+      _skuCountController.text = task.skuCount != null ? '${task.skuCount}' : '';
+      _discrepancyValue = (task.discrepancyFound == true) ? 'Yes' : 'No';
+      _discrepancyDetailsController.text = task.discrepancyDetails ?? '';
+      _actionsTakenController.text = task.actionsTaken ?? '';
+      _photos = List<String>.from(task.photoUrls);
+      _attachedDocuments
+        ..clear()
+        ..addAll(task.attachedFiles);
+    });
   }
 
   @override
@@ -217,7 +265,8 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
   void _submit() async {
     if (_isSubmitting) return;
 
-    final sku = int.tryParse(_skuCountController.text.trim());
+    final rawSku = _skuCountController.text.trim();
+    final sku = rawSku.isEmpty ? 0 : int.tryParse(rawSku);
     if (sku == null || sku < 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please enter a valid positive SKU count')),
@@ -233,17 +282,22 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
     if (!mounted) return;
 
     final isDiscrepancy = _discrepancyValue == 'Yes';
-    widget.task.submitterName = widget.state.currentUser.name;
+    _selectedTask.submitterName = widget.state.currentUser.name;
 
     final String challengesNotes = _discrepancyDetailsController.text.trim();
     final String actionsTaken = _actionsTakenController.text.trim().isNotEmpty
         ? _actionsTakenController.text.trim()
-        : 'Task completed successfully. All items organized and labeled.';
+        : (challengesNotes.isNotEmpty
+            ? challengesNotes
+            : 'Task completed successfully. All items organized and labeled.');
 
-    final List<String> submitFiles = List<String>.from(_photos);
+    final List<String> submitFiles = [
+      ..._photos,
+      ..._attachedDocuments,
+    ];
 
     await widget.state.submitTask(
-      taskId: widget.task.id,
+      taskId: _selectedTask.id,
       skuCount: sku,
       skuCountChecked: sku,
       discrepancyFound: isDiscrepancy,
@@ -251,11 +305,11 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
       challengesNotes: challengesNotes,
       actionsTaken: actionsTaken,
       details: actionsTaken,
-      photos: submitFiles,
+      photos: List<String>.from(_photos),
       files: submitFiles,
     );
 
-    widget.task.attachedFiles = List.from(_attachedDocuments);
+    _selectedTask.attachedFiles = List.from(_attachedDocuments);
 
     if (!mounted) return;
 
@@ -266,7 +320,7 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
     // Show success dialog
     TaskSuccessDialog.show(
       context: context,
-      task: widget.task,
+      task: _selectedTask,
       state: widget.state,
       submissionTime: DateTime.now(),
     );
@@ -276,6 +330,34 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final formattedTime = DateFormat('MMMM d, y hh:mm a').format(now);
+    final createdDateStr =
+        DateFormat('MMMM d, y hh:mm a').format(_selectedTask.createdDate.toLocal());
+    final localTarget = _selectedTask.targetExecutionDate.toLocal();
+    final targetDateStr = (localTarget.hour == 0 && localTarget.minute == 0)
+        ? DateFormat('MMMM d, y').format(localTarget)
+        : DateFormat('MMMM d, y hh:mm a').format(localTarget);
+
+    final user = widget.state.currentUser;
+    final autoBranch = user.storeBranch.trim().isNotEmpty
+        ? user.storeBranch
+        : _selectedTask.branch;
+    final autoDepartment = user.department.trim().isNotEmpty
+        ? user.department
+        : _selectedTask.department;
+    final autoSubmitter = user.employeeId.trim().isNotEmpty
+        ? '${user.name} (${user.employeeId})'
+        : user.name;
+
+    // Active pending tasks list for task switcher dropdown
+    final pendingPool = widget.state.allTasks
+        .where((t) =>
+            t.status == TaskStatus.pending ||
+            t.status == TaskStatus.inProgress ||
+            t.status == TaskStatus.overdue)
+        .toList();
+    if (!pendingPool.any((t) => t.id == _selectedTask.id)) {
+      pendingPool.insert(0, _selectedTask);
+    }
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
@@ -300,6 +382,48 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Active Pending Task Selector (when multiple pending tasks exist)
+            if (pendingPool.length > 1) ...[
+              _buildFieldLabel('Select Active Pending Task'),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFCBD5E1)),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    value: _selectedTask.id,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textDark,
+                    ),
+                    items: pendingPool.map((t) {
+                      return DropdownMenuItem<String>(
+                        value: t.id,
+                        child: Text(
+                          t.title,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      );
+                    }).toList(),
+                    onChanged: (selectedId) {
+                      if (selectedId == null) return;
+                      final picked = pendingPool.firstWhere(
+                        (t) => t.id == selectedId,
+                        orElse: () => _selectedTask,
+                      );
+                      _onSelectPendingTask(picked);
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
+
             // Workflow Auto-filled Summary Card
             Container(
               padding: const EdgeInsets.all(16),
@@ -323,7 +447,7 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          widget.task.title,
+                          _selectedTask.title,
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 17,
                             fontWeight: FontWeight.w800,
@@ -350,7 +474,7 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    widget.task.description,
+                    _selectedTask.description,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12.5,
                       color: AppColors.textMuted,
@@ -359,14 +483,18 @@ class _SubmitTaskScreenState extends State<SubmitTaskScreen> {
                   ),
                   const Divider(height: 20, color: Color(0xFFF1F5F9)),
 
-                  // Auto-filled Metadata Grid
-                  _buildMetaRow('Branch', widget.task.branch),
+                  // Auto-filled Metadata Grid (Card 1 Form Submission Fields)
+                  _buildMetaRow('Branch', autoBranch),
                   const SizedBox(height: 6),
-                  _buildMetaRow('Department', widget.task.department),
+                  _buildMetaRow('Department', autoDepartment),
                   const SizedBox(height: 6),
-                  _buildMetaRow('Submitter Name', widget.task.submitterName),
+                  _buildMetaRow('Submitter Name', autoSubmitter),
                   const SizedBox(height: 6),
-                  _buildMetaRow('Submission Date', formattedTime, isHighlight: true),
+                  _buildMetaRow('Task Created Date', createdDateStr),
+                  const SizedBox(height: 6),
+                  _buildMetaRow('Target Execution Date', targetDateStr),
+                  const SizedBox(height: 6),
+                  _buildMetaRow('Submission Date (Auto)', formattedTime, isHighlight: true),
                 ],
               ),
             ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../models/checklist_model.dart';
+import '../../providers/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/gm_theme.dart';
 
@@ -8,55 +9,41 @@ class ArearsReportScreen extends StatelessWidget {
   final List<ChecklistItem> items;
   final Function(int)? onNavigateToTab;
   final Function(String)? onApprove;
+  final AppState? state;
 
   const ArearsReportScreen({
     super.key,
     this.items = const [],
     this.onNavigateToTab,
     this.onApprove,
+    this.state,
   });
-
-  static List<ChecklistItem> get defaultArears => [
-        ChecklistItem(
-          id: 'chk-5',
-          title: 'Bakery Section Checklist',
-          section: 'Bakery',
-          dueTime: '12:00 PM',
-          status: ChecklistStatus.arears,
-          notes: 'Pastry oven temperature log was missed during rush hour.',
-          description: 'Oven temperature calibration, morning bread batch inspection, and display setup.',
-        ),
-        ChecklistItem(
-          id: 'chk-arr-2',
-          title: 'Module 8: Produce Display Arrangement',
-          section: 'Fresh Produce',
-          dueTime: '10:00 AM',
-          status: ChecklistStatus.arears,
-          notes: 'Morning 10:00 AM display submission cutoff passed without supervisor photo upload.',
-          description: 'Daily aisle fronting photo verification before customer opening rush.',
-        ),
-        ChecklistItem(
-          id: 'chk-arr-3',
-          title: 'Module 9: Chilled Dairy Wastage Register',
-          section: 'Dairy',
-          dueTime: '01:00 PM',
-          status: ChecklistStatus.arears,
-          notes: 'Previous day wastage register upload pending admin authorization.',
-          description: 'Damaged and culled dairy items reconciliation.',
-        ),
-      ];
 
   @override
   Widget build(BuildContext context) {
-    final activeItems = items.isNotEmpty ? items : defaultArears;
-    final arearsItems =
-        activeItems.where((i) => i.status == ChecklistStatus.arears).toList();
-    final arearsCount = arearsItems.length;
+    final apiArrears = state?.staffArrearsReport;
+    final arearsItems = items
+        .where((i) => i.status == ChecklistStatus.arears)
+        .toList();
+    final int apiTotal = (apiArrears?['total_arrears'] is int)
+        ? apiArrears!['total_arrears'] as int
+        : (int.tryParse(apiArrears?['total_arrears']?.toString() ?? '') ??
+            (apiArrears?['total'] is int ? apiArrears!['total'] as int : 0));
+    final int arearsCount = arearsItems.isNotEmpty
+        ? arearsItems.length
+        : (apiTotal > 0 ? apiTotal : (state?.arrearsCount ?? 0));
 
-    // Group by section
+    // Group by section (prefer live API breakup if provided)
     final Map<String, int> sectionMap = {};
-    for (final it in arearsItems) {
-      sectionMap[it.section] = (sectionMap[it.section] ?? 0) + 1;
+    final apiBreakup = apiArrears?['breakup_by_section'] ?? apiArrears?['by_section'];
+    if (apiBreakup is Map) {
+      apiBreakup.forEach((k, v) {
+        sectionMap[k.toString()] = int.tryParse(v.toString()) ?? 0;
+      });
+    } else {
+      for (final it in arearsItems) {
+        sectionMap[it.section] = (sectionMap[it.section] ?? 0) + 1;
+      }
     }
 
     return Scaffold(
@@ -162,35 +149,29 @@ class ArearsReportScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              child: Column(
-                children: [
-                  _buildSectionRow('Bakery', sectionMap['Bakery'] ?? 1),
-                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  _buildSectionRow('Visual', sectionMap['Visual'] ?? 1),
-                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  _buildSectionRow('Inventory', sectionMap['Inventory'] ?? 1),
-                  if (sectionMap.keys.any(
-                    (k) => !['Bakery', 'Visual', 'Inventory'].contains(k),
-                  ))
-                    ...sectionMap.entries
-                        .where(
-                          (e) => !['Bakery', 'Visual', 'Inventory'].contains(
-                            e.key,
-                          ),
-                        )
-                        .map(
-                          (e) => Column(
-                            children: [
-                              const Divider(
-                                height: 1,
-                                color: Color(0xFFF1F5F9),
-                              ),
-                              _buildSectionRow(e.key, e.value),
-                            ],
-                          ),
+              child: sectionMap.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        'No section arrears pending.',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 13,
+                          color: AppColors.textMuted,
                         ),
-                ],
-              ),
+                      ),
+                    )
+                  : Column(
+                      children: [
+                        for (int i = 0; i < sectionMap.entries.length; i++) ...[
+                          if (i > 0)
+                            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                          _buildSectionRow(
+                            sectionMap.entries.elementAt(i).key,
+                            sectionMap.entries.elementAt(i).value,
+                          ),
+                        ],
+                      ],
+                    ),
             ),
             const SizedBox(height: 22),
 
@@ -222,7 +203,10 @@ class ArearsReportScreen extends StatelessWidget {
                 children: [
                   _buildSummaryRow('Overdue Checklists', '$arearsCount'),
                   const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  _buildSummaryRow('Longest Overdue', '2h 30m'),
+                  _buildSummaryRow(
+                    'Longest Overdue',
+                    apiArrears?['longest_overdue']?.toString() ?? 'N/A',
+                  ),
                 ],
               ),
             ),

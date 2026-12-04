@@ -140,26 +140,44 @@ class UserModel {
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
     UserRole mappedRole = UserRole.staff;
-    final rName = (json['userRole'] ?? json['role'] ?? 'staff').toString().toLowerCase();
-    if (rName.contains('gm') || rName.contains('general')) {
+    final rName = (json['userRole'] ?? json['role'] ?? 'staff').toString().toLowerCase().trim();
+    if (rName == 'staff' ||
+        rName == 'asm' ||
+        rName == 'supervisor' ||
+        rName == 'ls' ||
+        rName.contains('assistant')) {
+      mappedRole = UserRole.staff;
+    } else if (rName.contains('gm') || rName.contains('general')) {
       mappedRole = UserRole.generalManager;
-    } else if (rName.contains('store') || rName.contains('manager') || rName.contains('sm')) {
+    } else if (rName.contains('store') ||
+        rName.contains('manager') ||
+        rName == 'sm' ||
+        rName == 'dm' ||
+        rName.contains('dept')) {
       mappedRole = UserRole.storeManager;
     }
 
     final int? id = json['id'] is int ? json['id'] as int : int.tryParse(json['id']?.toString() ?? '');
     return UserModel(
       id: id,
-      name: json['name'] as String? ?? (json['username'] as String? ?? 'aslam aslam'),
-      username: json['username'] as String? ?? 'aslam',
+      name: json['name'] as String? ?? (json['username'] as String? ?? 'Staff'),
+      username: json['username'] as String? ?? '',
       email: json['email'] as String? ?? '',
       phone: json['phone'] as String? ?? '',
       role: json['role'] as String? ?? 'Store Operations Staff',
-      branchId: json['branchId'] is int ? json['branchId'] as int : (json['branch'] is int ? json['branch'] as int : null),
-      storeBranch: json['storeBranch'] as String? ?? (json['branch_name'] as String? ?? 'kerala Branch'),
-      departmentId: json['departmentId'] is int ? json['departmentId'] as int : (json['department'] is int ? json['department'] as int : null),
-      department: json['department'] as String? ?? (json['department_name'] as String? ?? 'Store'),
-      employeeId: json['employeeId'] as String? ?? (id != null ? 'DF-STF-$id' : 'DF-STF-16'),
+      branchId: json['branchId'] is int
+          ? json['branchId'] as int
+          : (json['branch_id'] is int
+              ? json['branch_id'] as int
+              : (json['branch'] is int ? json['branch'] as int : null)),
+      storeBranch: json['storeBranch'] as String? ?? (json['branch_name'] as String? ?? ''),
+      departmentId: json['departmentId'] is int
+          ? json['departmentId'] as int
+          : (json['department_id'] is int
+              ? json['department_id'] as int
+              : (json['department'] is int ? json['department'] as int : null)),
+      department: json['department'] as String? ?? (json['department_name'] as String? ?? ''),
+      employeeId: json['employeeId'] as String? ?? (id != null ? 'DF-STF-$id' : 'DF-STF'),
       userRole: mappedRole,
       avatarUrl: json['avatarUrl'] as String?,
     );
@@ -167,11 +185,22 @@ class UserModel {
 
   /// Parses the /auth/me or login response user payload
   factory UserModel.fromApi(Map<String, dynamic> json) {
-    final rawRole = (json['role'] ?? 'staff').toString().toLowerCase();
+    final rawRole = (json['role'] ?? 'staff').toString().toLowerCase().trim();
     final UserRole mappedRole;
-    if (rawRole.contains('gm') || rawRole.contains('general') || rawRole.contains('admin')) {
+    if (rawRole == 'staff' ||
+        rawRole == 'asm' ||
+        rawRole == 'supervisor' ||
+        rawRole == 'ls' ||
+        rawRole.contains('assistant')) {
+      mappedRole = UserRole.staff;
+    } else if (rawRole.contains('gm') || rawRole.contains('general') || rawRole.contains('admin')) {
       mappedRole = UserRole.generalManager;
-    } else if (rawRole.contains('store') || rawRole.contains('manager') || rawRole.contains('sm') || rawRole == 'dept_manager') {
+    } else if (rawRole.contains('store') ||
+        rawRole.contains('manager') ||
+        rawRole == 'sm' ||
+        rawRole == 'dept_manager' ||
+        rawRole == 'dm' ||
+        rawRole.contains('dept')) {
       mappedRole = UserRole.storeManager;
     } else {
       mappedRole = UserRole.staff;
@@ -180,30 +209,48 @@ class UserModel {
     final firstName = json['first_name']?.toString() ?? '';
     final lastName = json['last_name']?.toString() ?? '';
     final fullName = ('$firstName $lastName').trim();
-    final username = json['username']?.toString() ?? 'aslam';
+    final username = json['username']?.toString() ?? '';
     final int? id = json['id'] is int ? json['id'] as int : int.tryParse(json['id']?.toString() ?? '');
-    final int? branchId = json['branch'] is int ? json['branch'] as int : int.tryParse(json['branch']?.toString() ?? '');
-    final int? deptId = json['department'] is int ? json['department'] as int : int.tryParse(json['department']?.toString() ?? '');
+    final int? branchId = json['branch_id'] is int
+        ? json['branch_id'] as int
+        : (json['branch'] is int
+            ? json['branch'] as int
+            : int.tryParse((json['branch_id'] ?? json['branch'])?.toString() ?? ''));
+    final int? deptId = json['department_id'] is int
+        ? json['department_id'] as int
+        : (json['department'] is int
+            ? json['department'] as int
+            : int.tryParse((json['department_id'] ?? json['department'])?.toString() ?? ''));
 
     final roleLabel = mappedRole == UserRole.generalManager
         ? 'General Manager (GM)'
-        : (mappedRole == UserRole.storeManager ? 'Store Manager (SM)' : 'Store Operations Staff');
+        : (mappedRole == UserRole.storeManager
+            ? 'Store Manager (DM)'
+            : (json['role_display']?.toString() ?? 'Store Operations Staff'));
 
-    final branchName = json['branch_name']?.toString() ?? (branchId != null ? 'kerala Branch' : 'Main Branch');
-    final deptName = json['department_name']?.toString() ?? 'Store';
+    final branchName = json['branch_name']?.toString().trim().isNotEmpty == true
+        ? json['branch_name'].toString().trim()
+        : (branchId != null ? 'Branch #$branchId' : 'Main Branch');
+    final deptName = json['department_name']?.toString().trim().isNotEmpty == true
+        ? json['department_name'].toString().trim()
+        : (deptId != null ? 'Department #$deptId' : 'Operations');
 
     return UserModel(
       id: id ?? 16,
-      name: fullName.isNotEmpty ? fullName : username,
+      name: fullName.isNotEmpty ? fullName : (username.isNotEmpty ? username : 'User'),
       username: username,
       email: json['email']?.toString() ?? '',
       phone: json['phone']?.toString() ?? '',
       role: roleLabel,
-      branchId: branchId ?? 2,
+      branchId: branchId,
       storeBranch: branchName,
-      departmentId: deptId ?? 3,
+      departmentId: deptId,
       department: deptName,
-      employeeId: id != null ? 'DF-STF-$id' : 'DF-STF-16',
+      employeeId: mappedRole == UserRole.generalManager
+          ? 'DF-GM-${id ?? 1}'
+          : (mappedRole == UserRole.storeManager
+              ? 'DF-DM-${id ?? 1}'
+              : 'DF-STF-${id ?? 16}'),
       userRole: mappedRole,
     );
   }

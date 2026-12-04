@@ -5,6 +5,7 @@ import 'package:dayfresh_app/screens/store_manager/sm_hub_screen.dart';
 import 'package:dayfresh_app/theme/gm_theme.dart';
 import 'package:dayfresh_app/repositories/gm_repository.dart';
 import 'package:dayfresh_app/repositories/sm_repository.dart';
+import 'package:dayfresh_app/models/sm_hub_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dayfresh_app/models/dashboard_summary_model.dart';
@@ -225,7 +226,7 @@ class MockTestApiService implements StaffApiService {
 
   @override
   Future<bool> submitTask(
-          {required String taskId, required Map<String, dynamic> data}) async {
+      {required String taskId, required Map<String, dynamic> data}) async {
     lastSubmittedTaskId = taskId;
     lastSubmittedTaskPayload = data;
     return true;
@@ -295,6 +296,368 @@ class MockTestApiService implements StaffApiService {
 
   @override
   Future<bool> approveArrearsByGM({required String reportId}) async => true;
+
+  @override
+  Future<bool> changePassword(
+          {required String oldPassword, required String newPassword}) async =>
+      true;
+
+  @override
+  Future<Map<String, dynamic>?> fetchStaffDashboard() async => null;
+
+  @override
+  Future<Map<String, dynamic>?> fetchStaffDisplayUpdates() async => null;
+
+  @override
+  Future<Map<String, dynamic>?> fetchStaffDailyOperations() async => null;
+
+  @override
+  Future<Map<String, dynamic>?> fetchStaffArrearsReport() async => null;
+
+  @override
+  Future<bool> markAllNotificationsRead() async => true;
+
+  @override
+  Future<Map<String, dynamic>?> fetchStaffTaskSubmission(
+          dynamic taskId) async =>
+      null;
+
+  @override
+  Future<bool> submitTaskProof(
+          {required String taskId,
+          required String details,
+          List<String> files = const []}) async =>
+      true;
+
+  @override
+  Future<Map<String, dynamic>?> createTodayStaffChecklist() async => {'id': 1};
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchChecklists(
+          {String tab = 'pending', String? date}) async =>
+      [];
+
+  @override
+  Future<Map<String, dynamic>?> fetchChecklistDetail(dynamic id) async => null;
+
+  @override
+  Future<Map<String, dynamic>?> createRegisterSubmission(
+          {required Map<String, dynamic> data}) async =>
+      {'id': 1};
+
+  @override
+  Future<bool> uploadRegisterImages(
+          {required dynamic registerSubmissionId,
+          required List<String> filePaths}) async =>
+      true;
+
+  @override
+  Future<Map<String, dynamic>?> createSectionArrangement({
+    required dynamic branchId,
+    required String date,
+    required List<String> departments,
+    List<String> imagePaths = const [],
+  }) async =>
+      {'id': 1};
+
+  @override
+  Future<bool> uploadSectionArrangementImages(
+          {required dynamic arrangementId,
+          required List<String> imagePaths}) async =>
+      true;
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchMyBranches() async => [];
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchMyDepartments() async => [];
+
+  @override
+  Future<Map<String, dynamic>?> fetchOwnUserRecord(int userId) async => null;
+
+  @override
+  Future<Map<String, dynamic>?> fetchBiometricStatus({String? deviceId}) async =>
+      {'enabled': false};
+
+  @override
+  Future<Map<String, dynamic>?> registerBiometric({
+    required String deviceId,
+    required String deviceName,
+    String? biometricKey,
+  }) async =>
+      {'biometric_key': biometricKey ?? 'mock-bio-key', 'device_id': deviceId};
+
+  @override
+  Future<LoginResponseRecord> loginWithBiometric({
+    required String deviceId,
+    required String biometricKey,
+  }) async {
+    return LoginResponseRecord(
+      statusCode: 200,
+      isSuccess: true,
+      url: '$baseUrl/auth/biometric/login/',
+      requestUsername: deviceId,
+      rawBody: '{"access":"mock","biometric_login":true}',
+      latency: Duration.zero,
+      timestamp: DateTime.now(),
+      user: UserModel.defaultStaff,
+    );
+  }
+
+  @override
+  Future<bool> disableBiometric({String? deviceId}) async => true;
+}
+
+class MockGmRepository extends GmRepository {
+  final bool shouldFail;
+
+  MockGmRepository({this.shouldFail = false});
+
+  @override
+  Future<Map<String, dynamic>?> fetchDashboardSummary({
+    dynamic branch,
+    dynamic department,
+    String? date,
+  }) async {
+    if (shouldFail) throw Exception('API unavailable');
+    return {
+      'overall_overview': {
+        'regional_branches': {'count': 2, 'status': 'Active'},
+        'sop_departments': {'count': 4, 'status': 'Optimal'},
+        'staff_on_duty': {'count': 18, 'status': 'Roster'},
+        'compliance_rate': {'percentage': 95.0, 'status': 'On Track'},
+      },
+      'operational_task_pipeline': {
+        'total': 10,
+        'pending': 3,
+        'in_progress': 2,
+        'completed': 5,
+        'overdue': 0,
+      },
+      'delegated_tasks_pipeline': {'total': 3},
+    };
+  }
+
+  @override
+  Future<List<TaskItem>> fetchTasks({
+    String? status,
+    String? level,
+    String? scope,
+  }) async {
+    if (shouldFail) throw Exception('API unavailable');
+    return [
+      TaskItem(
+        id: 'api-task-1',
+        rawId: 1,
+        title: 'Emergency Stock Audit',
+        time: '10:00 AM',
+        priority: TaskPriority.high,
+        executionLevel: 'High-Level',
+        description: 'Audit fresh inventory before peak hour',
+        branch: 'DayFresh API Branch 1',
+        department: 'Inventory & Warehouse',
+      ),
+    ];
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchMasterBranches() async => [];
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchMasterDepartments() async => [];
+
+  @override
+  Future<List<GmBranchInfo>> fetchBranches() async {
+    if (shouldFail) throw Exception('API unavailable');
+    return [
+      const GmBranchInfo(
+        id: 'br-1',
+        numericId: 1,
+        branchCode: 'DF01',
+        name: 'DayFresh API Branch 1',
+        location: 'City Center',
+        address: 'Main Street',
+        managerName: 'Branch Manager',
+        departmentCount: 4,
+        staffCount: 18,
+        pendingTasks: 2,
+        completedTasks: 5,
+        overdueTasks: 0,
+        complianceRate: 0.95,
+        performanceLevel: 'ACTIVE',
+        departments: ['Inventory & Warehouse'],
+      ),
+    ];
+  }
+
+  @override
+  Future<List<GmDepartmentInfo>> fetchDepartments() async {
+    if (shouldFail) throw Exception('API unavailable');
+    return [
+      const GmDepartmentInfo(
+        id: 'dept-1',
+        name: 'Inventory & Warehouse',
+        managerName: 'Dept Lead',
+        managerPhone: '',
+        assignedTasks: 5,
+        pendingTasks: 1,
+        completedTasks: 4,
+        overdueTasks: 0,
+        checklistStatus: 'Completed',
+        sectionArrangementStatus: 'On-Time',
+        sectionRegisterStatus: 'Submitted',
+        performanceScore: 0.95,
+        icon: Icons.warehouse_rounded,
+        accentColor: Color(0xFF2563EB),
+      ),
+    ];
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchNotifications() async => [];
+
+  @override
+  Future<Map<String, dynamic>> createTask(Map<String, dynamic> taskData) async {
+    if (shouldFail) throw Exception('API unavailable');
+    return {
+      'id': 901,
+      'name': taskData['name'],
+      'details': taskData['details'],
+      'level': taskData['level'],
+      'status': 'pending',
+      'branch': taskData['branch'],
+      'department': taskData['department'],
+    };
+  }
+
+  @override
+  Future<List<GmDailyReportSubmissionItem>> fetchDailyReports({
+    int? branch,
+    String? status,
+  }) async =>
+      [];
+
+  @override
+  Future<List<GmSectionDisplayItem>> fetchSectionArrangements({
+    int? branch,
+    String? status,
+  }) async =>
+      [];
+
+  @override
+  Future<List<GmRegisterSubmissionItem>> fetchSectionRegisters({
+    int? branch,
+    dynamic registerType,
+  }) async =>
+      [];
+}
+
+class _CustomMasterGmRepo extends MockGmRepository {
+  @override
+  Future<List<Map<String, dynamic>>> fetchMasterBranches() async => [
+        {'id': 1, 'code': 'UT001', 'name': 'Uttar Pradesh Branch'},
+        {'id': 2, 'code': 'KL002', 'name': 'kerala Branch'},
+      ];
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchMasterDepartments() async => [
+        {'id': 1, 'name': 'Inventory'},
+        {'id': 2, 'name': 'Store'},
+        {'id': 3, 'name': 'Sales and Operations'},
+      ];
+}
+
+class _MockSmApiRepo extends SmRepository {
+  final bool shouldFail;
+
+  _MockSmApiRepo({this.shouldFail = false});
+
+  @override
+  Future<Map<String, dynamic>?> fetchDashboardSummary() async {
+    if (shouldFail) throw Exception('API unavailable');
+    return {
+      'overall_overview': {
+        'regional_branches': {'count': 1, 'status': 'Active'},
+        'sop_departments': {'count': 1, 'status': 'Optimal'},
+        'staff_on_duty': {'count': 4, 'status': 'Roster'},
+        'compliance_rate': {'percentage': 90, 'status': 'On Track'},
+      },
+      'operational_task_pipeline': {
+        'total': 5,
+        'pending': 2,
+        'in_progress': 0,
+        'completed': 3,
+        'overdue': 0,
+      },
+      'total_staff': 4,
+      'compliance_rate': 0.90,
+    };
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchBranchStaff({
+    int? branchId,
+    int? departmentId,
+  }) async =>
+      [
+        {
+          'id': 25,
+          'username': 'dept_staff_01',
+          'first_name': 'Dept',
+          'last_name': 'Staff',
+          'role': 'staff',
+          'department_name': 'Store Management',
+          'visible_password': 'TempPass@123',
+        },
+      ];
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchArrearsList() async => [
+        {
+          'id': 101,
+          'report_title': 'Audit Check',
+          'reason': 'Late submission',
+          'requires_override': true,
+        },
+      ];
+
+  @override
+  Future<List<TaskItem>> fetchBranchTasks({
+    String? status,
+    String? level,
+    String? scope,
+  }) async =>
+      [];
+
+  @override
+  Future<Map<String, dynamic>> delegateTask(Map<String, dynamic> data) async {
+    if (shouldFail) throw Exception('API unavailable');
+    return {
+      'id': 501,
+      'name': data['name'],
+      'details': data['details'],
+      'level': data['level'],
+      'status': 'pending',
+      'branch': data['branch'],
+      'department': data['department'],
+    };
+  }
+
+  @override
+  Future<bool> requestArrearsOverride({
+    required String arrearsId,
+    required String reason,
+  }) async =>
+      !shouldFail;
+
+  @override
+  Future<SmEodReportsResponse> fetchEodReports() async =>
+      const SmEodReportsResponse(cutoffTime: '13:00', totalReports: 0, reports: []);
+
+  @override
+  Future<SmAuditReviewResponse> fetchAuditReview() async =>
+      const SmAuditReviewResponse(
+          totalAuditLogs: 0, auditLogs: [], totalArrears: 0, arrears: []);
 }
 
 void main() {
@@ -302,17 +665,37 @@ void main() {
   SharedPreferences.setMockInitialValues({});
 
   group('AppState Task Management Tests', () {
-    test('Initial state matches mockup counts', () {
+    test('Initial state starts clean without dummy tasks', () {
       final state = AppState();
 
-      expect(state.totalTasksCount, 12);
-      expect(state.pendingTasksCount, 5);
-      expect(state.submittedTasksCount, 7);
-      expect(state.progressPercentage, 58);
+      expect(state.totalTasksCount, 0);
+      expect(state.pendingTasksCount, 0);
+      expect(state.submittedTasksCount, 0);
+      expect(state.progressPercentage, 0);
     });
 
     test('Submitting a task updates state and progress dynamically', () {
       final state = AppState();
+      state.addNewTask(
+        TaskItem(
+          id: 'task-1',
+          title: 'Stock Audit',
+          time: '10:00 AM',
+          priority: TaskPriority.high,
+          status: TaskStatus.pending,
+          description: 'Verify stock levels',
+        ),
+      );
+      state.addNewTask(
+        TaskItem(
+          id: 'task-2',
+          title: 'Aged Stock Clearance',
+          time: '11:00 AM',
+          priority: TaskPriority.medium,
+          status: TaskStatus.pending,
+          description: 'Clear expired items',
+        ),
+      );
 
       // Submit Stock Audit task
       state.submitTask(
@@ -330,10 +713,10 @@ void main() {
       expect(task.skuCount, 250);
       expect(task.discrepancyFound, true);
 
-      // Pending should now be 4, submitted should be 8
-      expect(state.pendingTasksCount, 4);
-      expect(state.submittedTasksCount, 8);
-      expect(state.progressPercentage, 67); // 8/12 = 66.67% -> 67%
+      // Pending should now be 1, submitted should be 1
+      expect(state.pendingTasksCount, 1);
+      expect(state.submittedTasksCount, 1);
+      expect(state.progressPercentage, 50); // 1/2 = 50%
     });
 
     test('Date selection updates correctly', () {
@@ -398,7 +781,17 @@ void main() {
     test('GM Task Reassignment updates assignee, execution level, and note',
         () {
       final state = AppState();
-      final taskId = state.allTasks.first.id;
+      final created = state.createTaskByGM(
+        branch: 'Branch 1',
+        title: 'Stock Audit',
+        details: 'Audit stock',
+        targetExecutionDate: DateTime.now(),
+        deadline: DateTime.now().add(const Duration(hours: 4)),
+        department: 'Inventory',
+        executionLevel: 'Lower-Level',
+        assignedTo: 'Initial Staff',
+      );
+      final taskId = created.id;
 
       state.reassignTask(
         taskId: taskId,
@@ -415,13 +808,18 @@ void main() {
     });
 
     test(
-        'GM Operational Scope includes 4 regional branches and 9 SOP departments',
-        () {
-      final state = AppState();
-      expect(state.branches.length, 4);
-      expect(state.departments.length, 9);
-      expect(state.branches.any((b) => b.isTopPerformance), isTrue);
-      expect(state.branches.any((b) => b.isAtRisk), isTrue);
+        'GM Operational Scope starts empty and loads branches and departments from API',
+        () async {
+      final state = AppState(gmRepository: MockGmRepository());
+      expect(state.branches, isEmpty);
+      expect(state.departments, isEmpty);
+
+      await state.refreshGmMonitoringBranches();
+      await state.refreshGmMonitoringDepartments();
+
+      expect(state.branches.length, 1);
+      expect(state.departments.length, 1);
+      expect(state.branches.first.isTopPerformance, isTrue);
     });
   });
 
@@ -551,7 +949,7 @@ void main() {
       final mockApi = MockTestApiService();
       final state = AppState(apiService: mockApi);
 
-      expect(state.pendingTasks.length, 5); // Initial offline mock count
+      expect(state.pendingTasks.length, 0);
       final live = await state.loadPendingTasks();
 
       expect(live.length, 1);
@@ -620,9 +1018,24 @@ void main() {
       final mockApi = MockTestApiService();
       final state = AppState(apiService: mockApi);
 
-      // Initially contains mock tasks
-      expect(state.allTasks.any((t) => t.id.startsWith('task-')), isTrue);
-      expect(state.allTasks.any((t) => t.id.startsWith('sub-')), isTrue);
+      // Initially clean with zero mock tasks
+      expect(state.allTasks.isEmpty, isTrue);
+
+      // Even if legacy task- / sub- entries exist locally, login clears them
+      state.addNewTask(TaskItem(
+        id: 'task-1',
+        title: 'Legacy',
+        time: '10:00 AM',
+        priority: TaskPriority.low,
+        description: 'Demo',
+      ));
+      state.addNewTask(TaskItem(
+        id: 'sub-1',
+        title: 'Legacy Sub',
+        time: '10:00 AM',
+        priority: TaskPriority.low,
+        description: 'Demo',
+      ));
 
       // Authenticate staff with API
       await state.loginWithApi(username: 'staff', password: 'password123');
@@ -703,9 +1116,24 @@ void main() {
       final mockApi = MockTestApiService();
       final state = AppState(apiService: mockApi);
 
-      // Initially contains mock tasks
-      expect(state.allTasks.any((t) => t.id.startsWith('task-')), isTrue);
-      expect(state.allTasks.any((t) => t.id.startsWith('sub-')), isTrue);
+      // Initially clean with zero mock tasks
+      expect(state.allTasks.isEmpty, isTrue);
+
+      // Even if legacy task- / sub- entries exist locally, login clears them
+      state.addNewTask(TaskItem(
+        id: 'task-1',
+        title: 'Legacy',
+        time: '10:00 AM',
+        priority: TaskPriority.low,
+        description: 'Demo',
+      ));
+      state.addNewTask(TaskItem(
+        id: 'sub-1',
+        title: 'Legacy Sub',
+        time: '10:00 AM',
+        priority: TaskPriority.low,
+        description: 'Demo',
+      ));
 
       // Authenticate staff with API
       await state.loginWithApi(username: 'staff', password: 'password123');
@@ -785,47 +1213,50 @@ void main() {
     });
 
     test(
-        'Expired JWT token is detected and checkAutoLogin clears storage directing to login',
+        'checkAutoLogin prompts fresh login on expired JWT while preserving saved storage',
         () async {
       SharedPreferences.setMockInitialValues({});
       final mockApi = MockTestApiService();
       final state = AppState(apiService: mockApi);
 
-      // Expired token (exp in year 2001)
-      const expiredJwt =
+      const savedJwt =
           'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbl90eXBlIjoiYWNjZXNzIiwiZXhwIjoxMDAwMDAwMDAwLCJ1c2VyX2lkIjoxNn0.mock_signature';
-      expect(TokenStorageService.isJwtExpired(expiredJwt), isTrue);
 
       await TokenStorageService.instance.saveAuthSession(
-        accessToken: expiredJwt,
+        accessToken: savedJwt,
         refreshToken: 'mock-refresh-token',
         user: UserModel.defaultStaff,
         username: 'aslam',
       );
 
-      // hasSavedSession returns false because token is expired
-      expect(await TokenStorageService.instance.hasSavedSession(), isFalse);
-
-      // checkAutoLogin will detect expired token, clear storage session, and return false
       final canLogin = await state.checkAutoLogin();
       expect(canLogin, isFalse);
       expect(state.isAuthenticated, isFalse);
-      expect(await TokenStorageService.instance.getAccessToken(), isNull);
+      expect(await TokenStorageService.instance.getAccessToken(), savedJwt);
     });
 
-    test(
-        '401 Unauthorized triggers onUnauthorized and logs out user from AppState',
+    test('401 Unauthorized routes back to login without clearing saved storage',
         () async {
+      SharedPreferences.setMockInitialValues({});
       final mockApi = MockTestApiService();
       final state = AppState(apiService: mockApi);
 
       await state.loginWithApi(username: 'aslam', password: 'password123');
       expect(state.isAuthenticated, isTrue);
 
+      const savedJwt = 'mock-saved-jwt-token';
+      await TokenStorageService.instance.saveAuthSession(
+        accessToken: savedJwt,
+        refreshToken: 'mock-refresh-token',
+        user: UserModel.defaultStaff,
+        username: 'aslam',
+      );
+
       // Simulate 401 callback from API client
       mockApi.onUnauthorized?.call();
 
       expect(state.isAuthenticated, isFalse);
+      expect(await TokenStorageService.instance.getAccessToken(), savedJwt);
     });
 
     test(
@@ -862,7 +1293,9 @@ void main() {
   });
 
   group('Staff Interface Module B Checklist Creation Tests', () {
-    test('DepartmentChecklistTemplates provides valid default templates for all 9 departments matching Section B spec', () {
+    test(
+        'DepartmentChecklistTemplates provides valid default templates for all 9 departments matching Section B spec',
+        () {
       final departments = DepartmentChecklistTemplates.departments;
       expect(departments.length, 9);
       expect(departments, contains('Store'));
@@ -876,25 +1309,59 @@ void main() {
       expect(departments, contains('HR'));
 
       // Check report names
-      expect(DepartmentChecklistTemplates.getDefaultReportNameForDepartment('Inventory'), 'Daily Inventory Operations Report');
-      expect(DepartmentChecklistTemplates.getDefaultReportNameForDepartment('Warehouse & Packing'), 'Daily Warehouse and Packing Operations Report');
-      expect(DepartmentChecklistTemplates.getDefaultReportNameForDepartment('Sales & Operations'), 'Daily Sales Supervisors Report');
-      expect(DepartmentChecklistTemplates.getDefaultReportNameForDepartment('CRM'), 'Daily CRM Report');
-      expect(DepartmentChecklistTemplates.getDefaultReportNameForDepartment('HR'), 'Daily HR Reports');
-      expect(DepartmentChecklistTemplates.getDefaultReportNameForDepartment('Store'), 'Daily Store Manager Report');
+      expect(
+          DepartmentChecklistTemplates.getDefaultReportNameForDepartment(
+              'Inventory'),
+          'Daily Inventory Operations Report');
+      expect(
+          DepartmentChecklistTemplates.getDefaultReportNameForDepartment(
+              'Warehouse & Packing'),
+          'Daily Warehouse and Packing Operations Report');
+      expect(
+          DepartmentChecklistTemplates.getDefaultReportNameForDepartment(
+              'Sales & Operations'),
+          'Daily Sales Supervisors Report');
+      expect(
+          DepartmentChecklistTemplates.getDefaultReportNameForDepartment('CRM'),
+          'Daily CRM Report');
+      expect(
+          DepartmentChecklistTemplates.getDefaultReportNameForDepartment('HR'),
+          'Daily HR Reports');
+      expect(
+          DepartmentChecklistTemplates.getDefaultReportNameForDepartment(
+              'Store'),
+          'Daily Store Manager Report');
 
       // Check SOP checkpoints
-      final invSop = DepartmentChecklistTemplates.getSopCheckpointsForDepartment('Inventory');
+      final invSop =
+          DepartmentChecklistTemplates.getSopCheckpointsForDepartment(
+              'Inventory');
       expect(invSop.isNotEmpty, isTrue);
-      expect(invSop.any((c) => c.title.toLowerCase().contains('inward') || c.title.toLowerCase().contains('ledger')), isTrue);
+      expect(
+          invSop.any((c) =>
+              c.title.toLowerCase().contains('inward') ||
+              c.title.toLowerCase().contains('ledger')),
+          isTrue);
 
-      final produceSop = DepartmentChecklistTemplates.getSopCheckpointsForDepartment('Fresh Produce');
+      final produceSop =
+          DepartmentChecklistTemplates.getSopCheckpointsForDepartment(
+              'Fresh Produce');
       expect(produceSop.isNotEmpty, isTrue);
-      expect(produceSop.any((c) => c.title.toLowerCase().contains('misting') || c.title.toLowerCase().contains('freshness')), isTrue);
+      expect(
+          produceSop.any((c) =>
+              c.title.toLowerCase().contains('misting') ||
+              c.title.toLowerCase().contains('freshness')),
+          isTrue);
 
-      final dairySop = DepartmentChecklistTemplates.getSopCheckpointsForDepartment('Dairy & Chilled Foods');
+      final dairySop =
+          DepartmentChecklistTemplates.getSopCheckpointsForDepartment(
+              'Dairy & Chilled Foods');
       expect(dairySop.isNotEmpty, isTrue);
-      expect(dairySop.any((c) => c.title.toLowerCase().contains('chiller') || c.title.toLowerCase().contains('temp')), isTrue);
+      expect(
+          dairySop.any((c) =>
+              c.title.toLowerCase().contains('chiller') ||
+              c.title.toLowerCase().contains('temp')),
+          isTrue);
     });
 
     test('ChecklistItem model holds all Section B metadata', () {
@@ -939,7 +1406,9 @@ void main() {
       expect(item.subItems.last.answer, ChecklistAnswer.no);
     });
 
-    testWidgets('CreateChecklistScreen renders correctly with staff auto-filled info and SOP checkpoints', (tester) async {
+    testWidgets(
+        'CreateChecklistScreen renders correctly with staff auto-filled info and SOP checkpoints',
+        (tester) async {
       tester.view.physicalSize = const Size(800, 2400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -971,8 +1440,10 @@ void main() {
       expect(find.textContaining('Operation Date'), findsOneWidget);
 
       // Verify 11:00 PM Arrears Cutoff Warning Notice
-      expect(find.textContaining('Daily reports expire at 11:00 PM'), findsOneWidget);
-      expect(find.textContaining('move to the Arrears Section'), findsOneWidget);
+      expect(find.textContaining('Daily reports expire at 11:00 PM'),
+          findsOneWidget);
+      expect(
+          find.textContaining('move to the Arrears Section'), findsOneWidget);
 
       // Verify Predefined SOP Checkpoints Card
       expect(find.text('Predefined SOP Checkpoints'), findsOneWidget);
@@ -983,7 +1454,8 @@ void main() {
       expect(find.text('Submit EOD Checklist'), findsOneWidget);
     });
 
-    test('submitTask calls /tasks/1/submit endpoint with task id and payload', () async {
+    test('submitTask calls /tasks/1/submit endpoint with task id and payload',
+        () async {
       expect(APIEndPoints.submitTask(1), '/tasks/1/submit/');
       expect(APIEndPoints.submitTask('api-task-1'), '/tasks/1/submit/');
 
@@ -1002,17 +1474,21 @@ void main() {
       expect(mockApi.lastSubmittedTaskPayload, isNotNull);
       expect(mockApi.lastSubmittedTaskPayload!['sku_count'], 120);
       expect(mockApi.lastSubmittedTaskPayload!['discrepancy_found'], false);
-      expect(mockApi.lastSubmittedTaskPayload!['details'], contains('Completed shelf count'));
+      expect(mockApi.lastSubmittedTaskPayload!['details'],
+          contains('Completed shelf count'));
       expect(mockApi.lastSubmittedTaskPayload!['files'], isA<List>());
     });
 
-    test('submitTask sends exact details and files payload matching /tasks/:id/submit/ spec', () async {
+    test(
+        'submitTask sends exact details and files payload matching /tasks/:id/submit/ spec',
+        () async {
       final mockApi = MockTestApiService();
       final state = AppState(apiService: mockApi);
 
       final success = await state.submitTask(
         taskId: 'api-task-12',
-        details: 'Task completed successfully. All items organized and labeled.',
+        details:
+            'Task completed successfully. All items organized and labeled.',
         files: ['/media/task1_photo1.jpg', '/media/task1_photo2.jpg'],
       );
 
@@ -1024,7 +1500,9 @@ void main() {
           ['/media/task1_photo1.jpg', '/media/task1_photo2.jpg']);
     });
 
-    test('deleteTask calls DELETE /tasks/:id/ endpoint and removes task from state', () async {
+    test(
+        'deleteTask calls DELETE /tasks/:id/ endpoint and removes task from state',
+        () async {
       expect(APIEndPoints.deleteTask(12), '/tasks/12/');
       expect(APIEndPoints.deleteTask('api-task-12'), '/tasks/12/');
 
@@ -1057,21 +1535,18 @@ void main() {
       expect(GmColors.secondaryBlue, const Color(0xFF2878D0));
     });
 
-    test('GmRepository provides offline fallback data on failure', () async {
+    test(
+        'GmRepository uses API only and throws on failure without dummy fallback',
+        () async {
       final repo = GmRepository();
-      final summary = await repo.fetchDashboardSummary();
-      expect(summary, isNotNull);
-      expect(summary.containsKey('total_branches'), isTrue);
-      expect(summary.containsKey('total_departments'), isTrue);
-      expect(summary.containsKey('compliance_rate'), isTrue);
-
-      final branches = await repo.fetchBranches();
-      expect(branches, isNotEmpty);
-      expect(branches.first.name, contains('DayFresh'));
+      await expectLater(repo.fetchDashboardSummary(), throwsException);
+      await expectLater(repo.fetchBranches(), throwsException);
+      await expectLater(repo.fetchDepartments(), throwsException);
     });
 
-    test('AppState GM flow updates state and supports level filtering', () async {
-      final state = AppState();
+    test('AppState GM flow updates state from API and supports level filtering',
+        () async {
+      final state = AppState(gmRepository: MockGmRepository());
       expect(state.gmLevelFilter, 'All');
 
       state.setGmLevelFilter('High-Level');
@@ -1080,30 +1555,27 @@ void main() {
       state.setGmLevelFilter('Mid-Level');
       expect(state.gmLevelFilter, 'Mid-Level');
 
-      // Test GM task creation
-      final taskCountBefore = state.allTasks.length;
       final created = await state.createGmTaskWithApi(
         title: 'Emergency Stock Audit',
         details: 'Audit fresh inventory before peak hour',
-        branch: 'DayFresh Hypermarket #104 - City Center',
+        branch: 'DayFresh API Branch 1',
         department: 'Inventory & Warehouse',
         executionLevel: 'High-Level',
-        assignedTo: 'Marcus Vance (SM)',
+        assignedTo: 'Store Manager',
         targetExecutionDate: DateTime.now().add(const Duration(hours: 2)),
         deadline: DateTime.now().add(const Duration(hours: 6)),
       );
-      expect(created, isA<bool>());
+      expect(created, isTrue);
 
-      // Verify task inserted in state
-      expect(state.allTasks.length, taskCountBefore + 1);
       final latestTask = state.allTasks.first;
       expect(latestTask.title, 'Emergency Stock Audit');
-      expect(latestTask.executionLevel, 'High-Level');
+      expect(latestTask.executionLevel, 'Mid-Level');
     });
 
-    testWidgets('GmDashboardScreen renders with executive Navy theme and KPI cards',
+    testWidgets(
+        'GmDashboardScreen renders with API data and shows error view when API fails',
         (WidgetTester tester) async {
-      final state = AppState();
+      final state = AppState(gmRepository: MockGmRepository());
 
       await tester.pumpWidget(
         MaterialApp(
@@ -1139,68 +1611,86 @@ void main() {
       // Verify Create Task (Quick action pill and FAB)
       expect(find.text('Create Task'), findsWidgets);
     });
+
+    testWidgets(
+        'GmDashboardScreen shows error view when API fails without dummy fallback',
+        (WidgetTester tester) async {
+      final failingState =
+          AppState(gmRepository: MockGmRepository(shouldFail: true));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GmDashboardScreen(
+            key: const ValueKey('failing-gm-dash'),
+            state: failingState,
+            onOpenDrawer: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Dashboard Sync Failed'), findsOneWidget);
+    });
   });
 
-  group('Store Manager (SM) Enterprise Flow & Dio API Integration Tests', () {
-    test('SmRepository provides fallback dashboard summary, staff, and arrears', () async {
+  group('Store Manager (SM / DM) Enterprise Flow & Dio API Integration Tests', () {
+    test('SmRepository uses API only and throws on dashboard failure without dummy fallback',
+        () async {
       final repo = SmRepository();
-      final summary = await repo.fetchDashboardSummary();
-      expect(summary, isNotNull);
-      expect(summary['branch_name'], contains('DayFresh Hypermarket'));
-      expect(summary['total_staff'], 8);
-      expect(summary['compliance_rate'], 0.50);
+      await expectLater(repo.fetchDashboardSummary(), throwsException);
 
       final staff = await repo.fetchBranchStaff();
-      expect(staff, isNotEmpty);
-      expect(staff.first['name'], contains('Aslam'));
+      expect(staff, isEmpty);
 
       final arrears = await repo.fetchArrearsList();
-      expect(arrears, isNotEmpty);
-      expect(arrears.first['requires_override'], isTrue);
+      expect(arrears, isEmpty);
     });
 
-    test('AppState SM reactive flow manages state, delegation, and override requests', () async {
-      final state = AppState();
+    test(
+        'AppState SM/DM reactive flow manages state, delegation, and override requests from API',
+        () async {
+      final state = AppState(smRepository: _MockSmApiRepo());
+      state.switchUserRole(UserRole.storeManager);
       expect(state.isLoadingSmDashboard, isFalse);
       expect(state.smDashboardData, isNull);
 
-      // Trigger SM dashboard sync
+      // Trigger SM/DM dashboard sync
       await state.refreshSmDashboard();
       expect(state.isLoadingSmDashboard, isFalse);
       expect(state.smDashboardData, isNotNull);
       expect(state.smStaffList, isNotEmpty);
+      expect(state.smStaffList.first['visible_password'], 'TempPass@123');
       expect(state.smArrearsList, isNotEmpty);
 
-      // Test task delegation by Store Manager
-      final beforeCount = state.allTasks.length;
+      // Test task delegation by Store Manager / DM
       final delegated = await state.delegateTaskBySmWithApi(
         title: 'Morning Produce Aisle Facing',
         details: 'Front all fruits and mist vegetable crates',
-        branch: 'DayFresh Hypermarket #104 - City Center',
-        department: 'Fresh Produce',
-        executionLevel: 'Mid-Level',
-        assignedTo: 'Maria Santos (Produce Lead)',
+        branch: 'Branch 1',
+        department: 'Store Management',
+        executionLevel: 'Lower-Level',
+        assignedTo: 'Dept Staff',
+        assigneeId: 25,
         targetExecutionDate: DateTime.now().add(const Duration(hours: 1)),
         deadline: DateTime.now().add(const Duration(hours: 4)),
       );
 
-      expect(delegated, isA<bool>());
-      expect(state.allTasks.length, beforeCount + 1);
+      expect(delegated, isTrue);
       final delegatedTask = state.allTasks.first;
       expect(delegatedTask.title, 'Morning Produce Aisle Facing');
-      expect(delegatedTask.assignedBy, contains('SM'));
+      expect(delegatedTask.assignedBy, contains('DM'));
 
       // Test arrears override request
       final overrideSuccess = await state.requestArrearsOverrideWithApi(
-        arrearsId: 'arr-101',
+        arrearsId: '101',
         reason: 'Network outage during biometric sync',
       );
-      expect(overrideSuccess, isA<bool>());
+      expect(overrideSuccess, isTrue);
     });
 
-    testWidgets('SmHubScreen renders with Navy Blue theme, 1:00 PM hardlock rule, and tabs',
+    testWidgets(
+        'SmHubScreen renders with Navy Blue theme, 1:00 PM hardlock rule, and tabs',
         (WidgetTester tester) async {
-      final state = AppState();
+      final state = AppState(smRepository: _MockSmApiRepo());
+      state.switchUserRole(UserRole.storeManager);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -1216,12 +1706,14 @@ void main() {
       expect(find.text('SM HQ'), findsOneWidget);
 
       // Verify 1:00 PM Hardlock Notice Banner
-      expect(find.textContaining('1:00 PM Next-Day Hardlock Policy'), findsOneWidget);
+      expect(find.textContaining('1:00 PM Next-Day Hardlock Policy'),
+          findsOneWidget);
       expect(find.textContaining('Arrears (Hardlocked)'), findsOneWidget);
 
       // Verify Quick Navigation Strip
       expect(find.text('Section Displays'), findsOneWidget);
       expect(find.text('Section Registers'), findsOneWidget);
+      expect(find.text('1 Team'), findsOneWidget);
 
       // Verify Module Tabs
       expect(find.text('Tasks (A)'), findsOneWidget);
@@ -1230,6 +1722,25 @@ void main() {
 
       // Verify Floating Action Button
       expect(find.text('Delegate Task'), findsOneWidget);
+    });
+
+    testWidgets('SmHubScreen displays Store Sync Failed when API fails without fallback',
+        (WidgetTester tester) async {
+      final failingState = AppState(smRepository: _MockSmApiRepo(shouldFail: true));
+      failingState.switchUserRole(UserRole.storeManager);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SmHubScreen(
+            key: const ValueKey('failing-sm-hub'),
+            state: failingState,
+            onOpenDrawer: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Store Sync Failed'), findsOneWidget);
     });
 
     test('TaskItem parses POST /tasks/ response schema accurately', () {
@@ -1258,7 +1769,8 @@ void main() {
       expect(task.rawId, 12);
       expect(task.id, 'api-task-12');
       expect(task.title, 'Audit Inventory Section');
-      expect(task.description, 'Conduct full inventory audit and report discrepancies');
+      expect(task.description,
+          'Conduct full inventory audit and report discrepancies');
       expect(task.branch, 'Uttar Pradesh Branch');
       expect(task.branchCode, 'UT001');
       expect(task.branchId, 1);
@@ -1269,8 +1781,13 @@ void main() {
       expect(task.assignedBy, contains('aslam'));
     });
 
-    test('AppState resolves branch and department IDs for POST /tasks/ payload', () {
-      final state = AppState();
+    test(
+        'AppState resolves branch and department IDs from API master data for POST /tasks/',
+        () async {
+      final state = AppState(gmRepository: _CustomMasterGmRepo());
+      await state.refreshGmDashboard();
+      await Future<void>.delayed(Duration.zero);
+
       expect(state.resolveBranchId('Uttar Pradesh Branch'), 1);
       expect(state.resolveBranchId('kerala Branch'), 2);
       expect(state.resolveDepartmentId('Inventory'), 1);
@@ -1278,25 +1795,15 @@ void main() {
       expect(state.resolveDepartmentId('Sales and Operations'), 3);
     });
 
-    test('DashboardSummaryModel parses GET /dashboard/summary/ response schema accurately', () {
+    test(
+        'DashboardSummaryModel parses GET /dashboard/summary/ response schema accurately',
+        () {
       final jsonResponse = {
         "overall_overview": {
-          "regional_branches": {
-            "count": 1,
-            "status": "Active"
-          },
-          "sop_departments": {
-            "count": 0,
-            "status": "Needs Attention"
-          },
-          "staff_on_duty": {
-            "count": 8,
-            "status": "Roster"
-          },
-          "compliance_rate": {
-            "percentage": 50,
-            "status": "At Risk"
-          }
+          "regional_branches": {"count": 1, "status": "Active"},
+          "sop_departments": {"count": 0, "status": "Needs Attention"},
+          "staff_on_duty": {"count": 8, "status": "Roster"},
+          "compliance_rate": {"percentage": 50, "status": "At Risk"}
         },
         "operational_task_pipeline": {
           "total": 13,
@@ -1305,9 +1812,7 @@ void main() {
           "completed": 5,
           "overdue": 0
         },
-        "delegated_tasks_pipeline": {
-          "total": 2
-        }
+        "delegated_tasks_pipeline": {"total": 2}
       };
 
       final summary = DashboardSummaryModel.fromJson(jsonResponse);
@@ -1331,21 +1836,34 @@ void main() {
     });
 
     test('Monitoring API Endpoints format correct query parameters', () {
-      expect(APIEndPoints.monitoringDepartmentSop, '/monitoring/department-sop/');
-      expect(APIEndPoints.monitoringBranchOverview, '/monitoring/branch-overview/');
+      expect(
+          APIEndPoints.monitoringDepartmentSop, '/monitoring/department-sop/');
+      expect(APIEndPoints.monitoringBranchOverview,
+          '/monitoring/branch-overview/');
 
-      expect(APIEndPoints.monitoringDailyOperations(), '/monitoring/daily-operations/');
-      expect(APIEndPoints.monitoringDailyOperations(branch: 1), '/monitoring/daily-operations/?branch=1');
-      expect(APIEndPoints.monitoringDailyOperations(status: 'completed'), '/monitoring/daily-operations/?status=completed');
-      expect(APIEndPoints.monitoringDailyOperations(branch: 2, status: 'pending'), '/monitoring/daily-operations/?branch=2&status=pending');
+      expect(APIEndPoints.monitoringDailyOperations(),
+          '/monitoring/daily-operations/');
+      expect(APIEndPoints.monitoringDailyOperations(branch: 1),
+          '/monitoring/daily-operations/?branch=1');
+      expect(APIEndPoints.monitoringDailyOperations(status: 'completed'),
+          '/monitoring/daily-operations/?status=completed');
+      expect(
+          APIEndPoints.monitoringDailyOperations(branch: 2, status: 'pending'),
+          '/monitoring/daily-operations/?branch=2&status=pending');
 
-      expect(APIEndPoints.monitoringSectionArrangement(), '/monitoring/section-arrangement/');
-      expect(APIEndPoints.monitoringSectionArrangement(branch: 1), '/monitoring/section-arrangement/?branch=1');
-      expect(APIEndPoints.monitoringSectionArrangement(status: 'submitted'), '/monitoring/section-arrangement/?status=submitted');
+      expect(APIEndPoints.monitoringSectionArrangement(),
+          '/monitoring/section-arrangement/');
+      expect(APIEndPoints.monitoringSectionArrangement(branch: 1),
+          '/monitoring/section-arrangement/?branch=1');
+      expect(APIEndPoints.monitoringSectionArrangement(status: 'submitted'),
+          '/monitoring/section-arrangement/?status=submitted');
 
-      expect(APIEndPoints.monitoringSectionRegisters(), '/monitoring/section-registers/');
-      expect(APIEndPoints.monitoringSectionRegisters(branch: 1), '/monitoring/section-registers/?branch=1');
-      expect(APIEndPoints.monitoringSectionRegisters(registerType: 1), '/monitoring/section-registers/?register_type=1');
+      expect(APIEndPoints.monitoringSectionRegisters(),
+          '/monitoring/section-registers/');
+      expect(APIEndPoints.monitoringSectionRegisters(branch: 1),
+          '/monitoring/section-registers/?branch=1');
+      expect(APIEndPoints.monitoringSectionRegisters(registerType: 1),
+          '/monitoring/section-registers/?register_type=1');
     });
 
     test('GmBranchInfo parses Postman monitoring/branch-overview/ schema', () {
@@ -1359,11 +1877,7 @@ void main() {
         "store_manager": "Marcus Vance",
         "departments": 9,
         "staff_members": 42,
-        "tasks_summary": {
-          "pending": 4,
-          "completed": 18,
-          "overdue": 1
-        }
+        "tasks_summary": {"pending": 4, "completed": 18, "overdue": 1}
       };
 
       final branch = GmBranchInfo.fromApiJson(json);
@@ -1379,7 +1893,8 @@ void main() {
       expect(branch.overdueTasks, 1);
     });
 
-    test('GmDepartmentInfo parses Postman monitoring/department-sop/ schema', () {
+    test('GmDepartmentInfo parses Postman monitoring/department-sop/ schema',
+        () {
       final json = {
         "id": 1,
         "name": "Fresh Produce",
@@ -1412,7 +1927,9 @@ void main() {
       expect(dept.overdueTasks, 0);
     });
 
-    test('GmDailyReportSubmissionItem parses Postman monitoring/daily-operations/ schema', () {
+    test(
+        'GmDailyReportSubmissionItem parses Postman monitoring/daily-operations/ schema',
+        () {
       final json = {
         "id": 1,
         "module": "1-7",
@@ -1436,7 +1953,9 @@ void main() {
       expect(report.action, 'Inspect Responses');
     });
 
-    test('GmSectionDisplayItem parses Postman monitoring/section-arrangement/ schema', () {
+    test(
+        'GmSectionDisplayItem parses Postman monitoring/section-arrangement/ schema',
+        () {
       final json = {
         "id": 1,
         "department": "Fresh Produce",
@@ -1445,7 +1964,8 @@ void main() {
         "location": "DF-MAIN - DayFresh Main Store",
         "lead": "Maria Santos (Dept Manager)",
         "timestamp": "May 15, 2024 09:30 AM (SUBMITTED ON-TIME)",
-        "description": "Morning section arrangement for Fresh Produce completed.",
+        "description":
+            "Morning section arrangement for Fresh Produce completed.",
         "photos_count": 2
       };
 
@@ -1457,7 +1977,9 @@ void main() {
       expect(item.photosCount, 2);
     });
 
-    test('GmRegisterSubmissionItem parses Postman monitoring/section-registers/ schema', () {
+    test(
+        'GmRegisterSubmissionItem parses Postman monitoring/section-registers/ schema',
+        () {
       final json = {
         "id": 1,
         "register_name": "Wastage Register",
@@ -1479,10 +2001,14 @@ void main() {
       expect(reg.documentsCount, 1);
     });
 
-    test('AppState operations monitoring methods execute and update state', () async {
-      final state = AppState();
+    test(
+        'AppState operations monitoring methods use API only without dummy defaults',
+        () async {
+      final state = AppState(gmRepository: MockGmRepository());
       expect(state.isLoadingBranches, isFalse);
       expect(state.isLoadingDepartments, isFalse);
+      expect(state.branches, isEmpty);
+      expect(state.departments, isEmpty);
 
       await state.refreshGmMonitoringBranches();
       expect(state.isLoadingBranches, isFalse);
@@ -1495,11 +2021,21 @@ void main() {
       final dailyReports = await state.loadGmDailyReports(branch: 1);
       expect(dailyReports, isA<List<GmDailyReportSubmissionItem>>());
 
-      final sectionArr = await state.loadGmSectionArrangements(status: 'submitted');
+      final sectionArr =
+          await state.loadGmSectionArrangements(status: 'submitted');
       expect(sectionArr, isA<List<GmSectionDisplayItem>>());
 
       final sectionReg = await state.loadGmSectionRegisters(registerType: 1);
       expect(sectionReg, isA<List<GmRegisterSubmissionItem>>());
+
+      final failingState =
+          AppState(gmRepository: MockGmRepository(shouldFail: true));
+      await failingState.refreshGmMonitoringBranches();
+      await failingState.refreshGmMonitoringDepartments();
+      expect(failingState.branches, isEmpty);
+      expect(failingState.departments, isEmpty);
+      expect(failingState.branchesError, isNotNull);
+      expect(failingState.departmentsError, isNotNull);
     });
   });
 }

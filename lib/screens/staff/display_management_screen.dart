@@ -40,46 +40,66 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
   final List<String> _attachedDocs = [];
   final ImagePicker _picker = ImagePicker();
 
-  final List<DisplayManagementUpdate> _history = [
-    DisplayManagementUpdate(
-      id: 'disp-1',
-      department: 'Fresh Produce',
-      submissionDate: DateTime.now().subtract(const Duration(minutes: 30)),
-      notes: 'Morning fresh produce misting and front gondola display done.',
-      fileUrls: const [],
-      fileNames: const ['Produce_Morning_Gondola.jpg'],
-    ),
-    DisplayManagementUpdate(
-      id: 'disp-2',
-      department: 'Dairy & Chilled Foods',
-      submissionDate: DateTime.now().subtract(const Duration(minutes: 10)),
-      notes: 'Milk bottles fronted and older stock aligned to FEFO rule.',
-      fileUrls: const [],
-      fileNames: const ['Dairy_FEFO_Check.jpg', 'FEFO_Chiller_Report.xlsx'],
-    ),
-  ];
+  final List<DisplayManagementUpdate> _history = [];
 
-  final List<DisplayManagementUpdate> _arearsList = [
-    DisplayManagementUpdate(
-      id: 'disp-ar-1',
-      department: 'Fresh Bakery',
-      submissionDate: DateTime.now().subtract(const Duration(days: 1)),
-      isArears: true,
-      notes: 'Missed daily submission for yesterday.',
-    ),
-    DisplayManagementUpdate(
-      id: 'disp-ar-2',
-      department: 'Dry Grocery & Beverages',
-      submissionDate: DateTime.now().subtract(const Duration(days: 2)),
-      isArears: true,
-      notes: 'Gondola planogram setup pending from previous shift.',
-    ),
-  ];
+  final List<DisplayManagementUpdate> _arearsList = [];
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _syncFromApi();
+      }
+    });
+  }
+
+  Future<void> _syncFromApi() async {
+    final state = widget.state;
+    if (state == null) return;
+    await Future.wait([
+      state.loadSectionArrangementsWithApi(),
+      state.loadStaffArrearsReport(),
+    ]);
+    if (!mounted) return;
+    final loaded = state.staffSectionArrangements.map((raw) {
+      final depts = raw['departments'] is List
+          ? (raw['departments'] as List).join(', ')
+          : (raw['department_name']?.toString() ??
+              raw['department']?.toString() ??
+              state.currentUser.department);
+      final dt = DateTime.tryParse(
+            raw['submitted_at']?.toString() ??
+                raw['created_at']?.toString() ??
+                raw['date']?.toString() ??
+                '',
+          )?.toLocal() ??
+          DateTime.now();
+      final imgs = raw['images'] is List
+          ? (raw['images'] as List).map((e) => e.toString()).toList()
+          : const <String>[];
+      return DisplayManagementUpdate(
+        id: raw['id']?.toString() ?? 'arr',
+        department: depts,
+        submissionDate: dt,
+        submitterName:
+            raw['submitter_name']?.toString() ?? state.currentUser.name,
+        isArears: raw['is_arrears'] == true || raw['status'] == 'arrears',
+        notes: raw['notes']?.toString() ?? 'Section arrangement submitted via API.',
+        fileUrls: imgs,
+      );
+    }).toList();
+    if (loaded.isNotEmpty) {
+      setState(() {
+        _history
+          ..clear()
+          ..addAll(loaded.where((e) => !e.isArears));
+        _arearsList
+          ..clear()
+          ..addAll(loaded.where((e) => e.isArears));
+      });
+    }
   }
 
   @override
@@ -110,15 +130,22 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
       _isUploading = true;
     });
 
-    await Future.delayed(const Duration(milliseconds: 400));
-    if (!mounted) return;
-
     final now = DateTime.now();
     final cutoff = DateTime(now.year, now.month, now.day, 10, 0);
     final bool isArears = now.isAfter(cutoff);
 
-    final submitter = widget.state?.currentUser.name ?? 'Juan Dela Cruz';
+    final submitter = widget.state?.currentUser.name ?? 'Staff';
     final deptSummary = _selectedDepartments.join(', ');
+
+    bool apiOk = false;
+    if (widget.state != null) {
+      apiOk = await widget.state!.submitDisplayArrangementWithApi(
+        departments: _selectedDepartments.toList(),
+        imagePaths: [..._photos, ..._attachedDocs],
+        date: DateFormat('yyyy-MM-dd').format(now),
+      );
+    }
+    if (!mounted) return;
 
     final newSubmission = DisplayManagementUpdate(
       id: 'disp-${now.millisecondsSinceEpoch}',
@@ -136,17 +163,19 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
     );
 
     widget.state?.markSectionArrangementSubmitted();
-    widget.state?.offlineService.enqueueSubmission(
-      type: OfflineItemType.sectionArrangement,
-      title: 'Section Display: $deptSummary',
-      submitter: submitter,
-      payload: {
-        'departments': _selectedDepartments.toList(),
-        'fileCount': _photos.length + _attachedDocs.length,
-        'isArears': isArears,
-        'submissionTime': now.toIso8601String(),
-      },
-    );
+    if (!apiOk) {
+      widget.state?.offlineService.enqueueSubmission(
+        type: OfflineItemType.sectionArrangement,
+        title: 'Section Display: $deptSummary',
+        submitter: submitter,
+        payload: {
+          'departments': _selectedDepartments.toList(),
+          'fileCount': _photos.length + _attachedDocs.length,
+          'isArears': isArears,
+          'submissionTime': now.toIso8601String(),
+        },
+      );
+    }
 
     setState(() {
       if (isArears) {
@@ -531,7 +560,7 @@ class _DisplayManagementScreenState extends State<DisplayManagementScreen>
                           border: Border.all(color: const Color(0xFFCBD5E1)),
                         ),
                         child: Text(
-                          '${widget.state?.currentUser.name ?? 'Juan Dela Cruz'} (${widget.state?.currentUser.role ?? 'Store Operations Lead'})',
+                          '${widget.state?.currentUser.name ?? 'Staff'} (${widget.state?.currentUser.role ?? 'Staff'})',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,

@@ -1,18 +1,21 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../../models/checklist_model.dart';
+import '../../providers/app_state.dart';
 import '../../theme/app_theme.dart';
 import 'submit_checklist_screen.dart';
 
 class ChecklistDetailsScreen extends StatefulWidget {
   final ChecklistItem item;
   final VoidCallback onUpdated;
+  final AppState? state;
 
   const ChecklistDetailsScreen({
     super.key,
     required this.item,
     required this.onUpdated,
+    this.state,
   });
 
   @override
@@ -27,18 +30,17 @@ class _ChecklistDetailsScreenState extends State<ChecklistDetailsScreen> {
     super.initState();
     _item = widget.item;
 
-    // Ensure default sub-items exist if empty
-    if (_item.subItems.isEmpty) {
-      _item.subItems.addAll([
-        ChecklistSubItem(id: 'sub-1', title: 'All billing counters closed', isCompleted: true),
-        ChecklistSubItem(id: 'sub-2', title: 'Cash reconciliation completed'),
-        ChecklistSubItem(id: 'sub-3', title: 'All lights switched off'),
-        ChecklistSubItem(id: 'sub-4', title: 'All equipment switched off'),
-        ChecklistSubItem(id: 'sub-5', title: 'Security doors locked'),
-        ChecklistSubItem(id: 'sub-6', title: 'Floor cleaned & dry'),
-        ChecklistSubItem(id: 'sub-7', title: 'Waste bins emptied'),
-        ChecklistSubItem(id: 'sub-8', title: 'Closing announcement done'),
-      ]);
+    // Populate sub-items from live SOP checklist template (/checklists/template/) if available
+    final tplQuestions = widget.state?.staffChecklistTemplate?['questions'];
+    if (_item.subItems.isEmpty && tplQuestions is List && tplQuestions.isNotEmpty) {
+      for (final q in tplQuestions) {
+        if (q is Map<String, dynamic>) {
+          _item.subItems.add(ChecklistSubItem(
+            id: (q['id'] ?? '').toString(),
+            title: (q['question'] ?? q['title'] ?? q['text'] ?? 'SOP Check').toString(),
+          ));
+        }
+      }
     }
   }
 
@@ -128,6 +130,7 @@ class _ChecklistDetailsScreenState extends State<ChecklistDetailsScreen> {
                 MaterialPageRoute(
                   builder: (c) => SubmitChecklistScreen(
                     item: _item,
+                    state: widget.state,
                     onSubmitted: () {
                       setState(() {});
                       widget.onUpdated();
@@ -634,6 +637,7 @@ class _ChecklistDetailsScreenState extends State<ChecklistDetailsScreen> {
                       MaterialPageRoute(
                         builder: (ctx) => SubmitChecklistScreen(
                           item: _item,
+                          state: widget.state,
                           onSubmitted: () {
                             setState(() {});
                             widget.onUpdated();

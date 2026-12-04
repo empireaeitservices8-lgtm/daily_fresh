@@ -51,6 +51,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     await Future.wait([
       widget.state.loadDashboardSummary(),
       widget.state.loadPendingTasks(),
+      widget.state.loadStaffDisplayUpdates(),
+      widget.state.loadStaffDailyOperations(),
+      widget.state.loadStaffArrearsReport(),
     ]);
     if (mounted) {
       setState(() => _isLoadingSummary = false);
@@ -86,10 +89,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final state = widget.state;
     final onOpenDrawer = widget.onOpenDrawer;
     final onNavigateTab = widget.onNavigateTab;
-    final formattedDate = DateFormat('MMMM d, yyyy').format(state.selectedDate);
-    final pendingTasks = state.pendingTasks;
 
-    return Scaffold(
+    return ListenableBuilder(
+      listenable: state,
+      builder: (context, _) {
+        final formattedDate =
+            DateFormat('MMMM d, yyyy').format(state.selectedDate);
+        final pendingTasks = state.pendingTasks;
+
+        return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
       appBar: AppBar(
         backgroundColor: AppColors.primaryGreen,
@@ -233,7 +241,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      '${state.currentUser.employeeId}  â€¢  ${state.currentUser.department}  â€¢  ${state.currentUser.storeBranch.split(" - ").first}',
+                      '${state.currentUser.employeeId}  •  ${state.currentUser.department}  •  ${state.currentUser.storeBranch.split(" - ").first}',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -807,6 +815,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     ),
   );
+      },
+    );
 }
 
   Widget _buildWorkflowModuleTile({

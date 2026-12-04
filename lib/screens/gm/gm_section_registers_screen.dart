@@ -437,7 +437,9 @@ class _GmSectionRegistersScreenState extends State<GmSectionRegistersScreen> {
                                 const SizedBox(width: 4),
                                 Expanded(
                                   child: Text(
-                                    item.fileNames.join(', '),
+                                    item.fileNames.isNotEmpty
+                                        ? item.fileNames.join(', ')
+                                        : 'No attachments',
                                     style: GoogleFonts.plusJakartaSans(
                                         fontSize: 12,
                                         color: const Color(0xFF2563EB),
@@ -459,7 +461,10 @@ class _GmSectionRegistersScreenState extends State<GmSectionRegistersScreen> {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
                                         content: Text(
-                                            'Inspecting register document: ${item.fileNames.first}'),
+                                          item.fileNames.isNotEmpty
+                                              ? 'Inspecting register document: ${item.fileNames.first}'
+                                              : 'No attached document returned by API.',
+                                        ),
                                         backgroundColor: AppColors.primaryGreen,
                                       ),
                                     );

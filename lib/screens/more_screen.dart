@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:local_auth/local_auth.dart';
 import '../providers/app_state.dart';
 import '../services/offline_sync_service.dart';
 import '../theme/app_theme.dart';
@@ -24,6 +25,7 @@ class MoreScreen extends StatefulWidget {
 }
 
 class _MoreScreenState extends State<MoreScreen> {
+  final LocalAuthentication _localAuth = LocalAuthentication();
   bool _isSyncing = false;
   bool _isLoadingProfile = false;
 
@@ -40,9 +42,76 @@ class _MoreScreenState extends State<MoreScreen> {
   Future<void> _fetchLiveProfile() async {
     if (!widget.state.isAuthenticated) return;
     setState(() => _isLoadingProfile = true);
-    await widget.state.loadUserProfileFromApi();
+    await Future.wait([
+      widget.state.loadUserProfileFromApi(),
+      widget.state.loadBiometricStatus(),
+    ]);
     if (mounted) {
       setState(() => _isLoadingProfile = false);
+    }
+  }
+
+  Future<void> _handleBiometricToggle(bool enable) async {
+    if (widget.state.isUpdatingBiometric) return;
+
+    if (enable) {
+      try {
+        final canBio = await _localAuth.canCheckBiometrics ||
+            await _localAuth.isDeviceSupported();
+        if (!canBio) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                  'Biometric hardware is not enrolled or supported on this device.'),
+              backgroundColor: Color(0xFFD97706),
+            ),
+          );
+          return;
+        }
+        final verified = await _localAuth.authenticate(
+          localizedReason:
+              'Verify your fingerprint to enable Biometric Login on this device',
+          biometricOnly: false,
+        );
+        if (!verified) return;
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Biometric verification failed: $e'),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+        return;
+      }
+
+      final ok = await widget.state.enableBiometricWithApi();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? 'Biometric fingerprint login enabled for this device.'
+                : 'Failed to register biometric key with server.',
+          ),
+          backgroundColor:
+              ok ? AppColors.primaryGreen : const Color(0xFFDC2626),
+        ),
+      );
+    } else {
+      final ok = await widget.state.disableBiometricWithApi();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? 'Biometric fingerprint login disabled.'
+                : 'Could not disable biometric login on server.',
+          ),
+          backgroundColor: ok ? AppColors.textDark : const Color(0xFFDC2626),
+        ),
+      );
     }
   }
 
@@ -124,10 +193,13 @@ class _MoreScreenState extends State<MoreScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = widget.state.currentUser;
-    final offlineService = widget.state.offlineService;
+    return ListenableBuilder(
+      listenable: widget.state,
+      builder: (context, _) {
+        final user = widget.state.currentUser;
+        final offlineService = widget.state.offlineService;
 
-    return Scaffold(
+        return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
       appBar: AppBar(
         backgroundColor: AppColors.primaryGreen,
@@ -383,11 +455,21 @@ class _MoreScreenState extends State<MoreScreen> {
                     user.role,
                   ),
                   if (widget.state.isGeneralManager)
-                    _buildBranchInfoItem(Icons.hub_rounded, 'Assigned Scope',
-                        'Kochi, Edappally, Calicut, Trivandrum')
+                    _buildBranchInfoItem(
+                      Icons.hub_rounded,
+                      'Assigned Scope',
+                      widget.state.branches.isNotEmpty
+                          ? widget.state.branches.map((b) => b.name).join(', ')
+                          : (user.storeBranch.isNotEmpty
+                              ? user.storeBranch
+                              : 'All Branches'),
+                    )
                   else
-                    _buildBranchInfoItem(Icons.schedule_rounded,
-                        'Shift Schedule', '07:00 AM - 03:30 PM (Morning)'),
+                    _buildBranchInfoItem(
+                      Icons.schedule_rounded,
+                      'Role & Department',
+                      '${user.role} • ${user.department}',
+                    ),
                 ],
               ),
             ),
@@ -609,9 +691,11 @@ class _MoreScreenState extends State<MoreScreen> {
                   const SizedBox(height: 6),
                   _buildSwitchTile(
                     title: 'Biometric Login',
-                    subtitle: 'Use Fingerprint / Face ID for faster sign-in',
+                    subtitle: widget.state.isUpdatingBiometric
+                        ? 'Syncing with server...'
+                        : 'Use Fingerprint / Face ID for faster sign-in',
                     value: widget.state.biometricEnabled,
-                    onChanged: (v) => widget.state.setBiometricEnabled(v),
+                    onChanged: _handleBiometricToggle,
                   ),
                   const Divider(height: 1),
                   _buildSwitchTile(
@@ -723,6 +807,8 @@ class _MoreScreenState extends State<MoreScreen> {
           ],
         ),
       ),
+    );
+      },
     );
   }
 

@@ -9,6 +9,7 @@ import '../../theme/gm_theme.dart';
 import '../../widgets/dayfresh_logo.dart';
 import '../../widgets/gm_state_views.dart';
 import '../../widgets/notification_button.dart';
+import '../../widgets/task_filter_bar.dart';
 import '../staff/arears_report_screen.dart';
 import '../staff/create_checklist_screen.dart';
 import '../staff/display_management_screen.dart';
@@ -17,7 +18,7 @@ import '../notifications_screen.dart';
 import '../staff/registers_screen.dart';
 import 'reports_hub_screen.dart';
 import 'staff_monitoring_screen.dart';
-import '../staff/submitted_tasks_screen.dart';
+import '../staff/submit_task_screen.dart';
 import '../staff/task_details_screen.dart';
 
 class SmHubScreen extends StatefulWidget {
@@ -36,6 +37,8 @@ class SmHubScreen extends StatefulWidget {
 
 class _SmHubScreenState extends State<SmHubScreen> with SingleTickerProviderStateMixin {
   late TabController _moduleTabController;
+  final TaskFilterCriteria _taskFilterCriteria = TaskFilterCriteria();
+  final TextEditingController _taskSearchController = TextEditingController();
 
   @override
   void initState() {
@@ -45,6 +48,9 @@ class _SmHubScreenState extends State<SmHubScreen> with SingleTickerProviderStat
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.state.smDashboardData == null && !widget.state.isLoadingSmDashboard) {
         widget.state.refreshSmDashboard();
+      }
+      if (widget.state.gmNotifications.isEmpty && !widget.state.isLoadingNotifications) {
+        widget.state.loadGmNotifications();
       }
     });
   }
@@ -68,6 +74,7 @@ class _SmHubScreenState extends State<SmHubScreen> with SingleTickerProviderStat
   void dispose() {
     _moduleTabController.removeListener(_onModuleTabChanged);
     _moduleTabController.dispose();
+    _taskSearchController.dispose();
     super.dispose();
   }
 
@@ -236,109 +243,114 @@ class _SmHubScreenState extends State<SmHubScreen> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
-    final user = widget.state.currentUser;
-    final pendingTasks = widget.state.pendingTasks;
-    final completedTasks = widget.state.submittedTasks;
-    final completionPct = widget.state.progressPercentage;
+    return ListenableBuilder(
+      listenable: widget.state,
+      builder: (context, _) {
+        final user = widget.state.currentUser;
+        final pendingTasks = widget.state.pendingTasks;
+        final completedTasks = widget.state.submittedTasks;
+        final completionPct = widget.state.progressPercentage;
 
-    // 1. Explicit Loading State (Shimmer Skeleton)
-    if (widget.state.isLoadingSmDashboard && widget.state.smDashboardData == null) {
-      return const Scaffold(
-        backgroundColor: GmColors.background,
-        body: SafeArea(child: GmShimmerLoading()),
-      );
-    }
+        // 1. Explicit Loading State (Shimmer Skeleton)
+        if (widget.state.isLoadingSmDashboard && widget.state.smDashboardData == null) {
+          return const Scaffold(
+            backgroundColor: GmColors.background,
+            body: SafeArea(child: GmShimmerLoading()),
+          );
+        }
 
-    // 2. Explicit Error State with Retry Button
-    if (widget.state.smDashboardError != null && widget.state.smDashboardData == null) {
-      return Scaffold(
-        backgroundColor: GmColors.background,
-        body: SafeArea(
-          child: GmErrorStateView(
-            title: 'Store Sync Failed',
-            message: widget.state.smDashboardError!,
-            onRetry: () => widget.state.refreshSmDashboard(forceRefresh: true),
-          ),
-        ),
-      );
-    }
+        // 2. Explicit Error State with Retry Button
+        if (widget.state.smDashboardError != null && widget.state.smDashboardData == null) {
+          return Scaffold(
+            backgroundColor: GmColors.background,
+            body: SafeArea(
+              child: GmErrorStateView(
+                title: 'Store Sync Failed',
+                message: widget.state.smDashboardError!,
+                onRetry: () => widget.state.refreshSmDashboard(forceRefresh: true),
+              ),
+            ),
+          );
+        }
 
-    return Scaffold(
-      backgroundColor: GmColors.background,
-      body: SafeArea(
-        child: RefreshIndicator(
-          color: GmColors.secondaryBlue,
-          backgroundColor: Colors.white,
-          onRefresh: () => widget.state.refreshSmDashboard(forceRefresh: true),
-          child: NestedScrollView(
-            headerSliverBuilder: (context, innerBoxIsScrolled) => [
-              SliverToBoxAdapter(
-                child: Column(
+        return Scaffold(
+          backgroundColor: GmColors.background,
+          body: SafeArea(
+            child: RefreshIndicator(
+              color: GmColors.secondaryBlue,
+              backgroundColor: Colors.white,
+              onRefresh: () => widget.state.refreshSmDashboard(forceRefresh: true),
+              child: NestedScrollView(
+                headerSliverBuilder: (context, innerBoxIsScrolled) => [
+                  SliverToBoxAdapter(
+                    child: Column(
+                      children: [
+                        // 1. Header Bar: DayFresh Logo + SM Badge & Profile
+                        _buildHeaderBar(user),
+
+                        // 2. SM Branch Card & KPI Highlights
+                        _buildStoreKpiCard(user, pendingTasks.length, completedTasks.length, completionPct),
+
+                        // 3. 1:00 PM EOD Rule Notice Banner
+                        _buildArrearsNoticeBanner(),
+
+                        // 3b. Quick Operations Modules Strip (Mod 8, Mod 9, Staff Monitor, Reports)
+                        _buildQuickNavStrip(),
+
+                        const SizedBox(height: 8),
+
+                        // 4. Module Navigation Tabs (Module A, Module B, Audit & Review)
+                        _buildTabBar(),
+                      ],
+                    ),
+                  ),
+                ],
+                body: TabBarView(
+                  controller: _moduleTabController,
                   children: [
-                    // 1. Header Bar: DayFresh Logo + SM Badge & Profile
-                    _buildHeaderBar(user),
+                    // Tab 1: Module A - Tasks Module (Random Pending, Completed, Task Creation)
+                    _buildModuleATasksView(pendingTasks, completedTasks),
 
-                    // 2. SM Branch Card & KPI Highlights
-                    _buildStoreKpiCard(user, pendingTasks.length, completedTasks.length, completionPct),
+                    // Tab 2: Module B - Daily Checklist Module 1 - 7 (Pending, Completed, Arrears)
+                    _buildModuleBDailyReportsView(),
 
-                    // 3. 1:00 PM EOD Rule Notice Banner
-                    _buildArrearsNoticeBanner(),
-
-                    // 3b. Quick Operations Modules Strip (Mod 8, Mod 9, Staff Monitor, Reports)
-                    _buildQuickNavStrip(),
-
-                    const SizedBox(height: 8),
-
-                    // 4. Module Navigation Tabs (Module A, Module B, Audit & Review)
-                    _buildTabBar(),
+                    // Tab 3: Section B - Audit & Review Dashboard
+                    _buildAuditReviewDashboardView(),
                   ],
                 ),
               ),
-            ],
-            body: TabBarView(
-              controller: _moduleTabController,
-              children: [
-                // Tab 1: Module A - Tasks Module (Random Pending, Completed, Task Creation)
-                _buildModuleATasksView(pendingTasks, completedTasks),
-
-                // Tab 2: Module B - Daily Checklist Module 1 - 7 (Pending, Completed, Arrears)
-                _buildModuleBDailyReportsView(),
-
-                // Tab 3: Section B - Audit & Review Dashboard
-                _buildAuditReviewDashboardView(),
-              ],
             ),
           ),
-        ),
-      ),
-      floatingActionButton: _moduleTabController.index == 1
-          ? FloatingActionButton.extended(
-              backgroundColor: AppColors.primaryGreen,
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.assignment_add),
-              label: Text(
-                'Create Checklist',
-                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
-              ),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => CreateChecklistScreen(state: widget.state),
+          floatingActionButton: _moduleTabController.index == 1
+              ? FloatingActionButton.extended(
+                  backgroundColor: AppColors.primaryGreen,
+                  foregroundColor: Colors.white,
+                  icon: const Icon(Icons.assignment_add),
+                  label: Text(
+                    'Create Checklist',
+                    style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
                   ),
-                );
-              },
-            )
-          : FloatingActionButton.extended(
-              backgroundColor: GmColors.primaryNavy,
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.add_task_rounded),
-              label: Text(
-                'Delegate Task',
-                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
-              ),
-              onPressed: _showTaskCreationModal,
-            ),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => CreateChecklistScreen(state: widget.state),
+                      ),
+                    );
+                  },
+                )
+              : FloatingActionButton.extended(
+                  backgroundColor: GmColors.primaryNavy,
+                  foregroundColor: Colors.white,
+                  icon: const Icon(Icons.add_task_rounded),
+                  label: Text(
+                    'Delegate Task',
+                    style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
+                  ),
+                  onPressed: _showTaskCreationModal,
+                ),
+        );
+      },
     );
   }
 
@@ -627,7 +639,7 @@ class _SmHubScreenState extends State<SmHubScreen> with SingleTickerProviderStat
           _buildQuickActionPill(
             icon: Icons.fact_check_rounded,
             title: 'Section Registers',
-            subtitle: 'Mod 9 â€¢ 9 Types',
+            subtitle: 'Mod 9 • 9 Types',
             color: const Color(0xFF2563EB),
             bgColor: const Color(0xFFEFF6FF),
             onTap: () {
@@ -643,7 +655,7 @@ class _SmHubScreenState extends State<SmHubScreen> with SingleTickerProviderStat
           _buildQuickActionPill(
             icon: Icons.groups_rounded,
             title: 'Staff Monitoring',
-            subtitle: '8 On Duty',
+            subtitle: '${widget.state.smStaffList.length} Team',
             color: const Color(0xFF7C3AED),
             bgColor: const Color(0xFFF3E8FF),
             onTap: () {
@@ -659,7 +671,7 @@ class _SmHubScreenState extends State<SmHubScreen> with SingleTickerProviderStat
           _buildQuickActionPill(
             icon: Icons.folder_special_rounded,
             title: 'Reports Hub',
-            subtitle: 'Modules 1â€“7',
+            subtitle: 'Modules 1–7',
             color: const Color(0xFFD97706),
             bgColor: const Color(0xFFFEF3C7),
             onTap: () {
@@ -809,6 +821,25 @@ class _SmHubScreenState extends State<SmHubScreen> with SingleTickerProviderStat
 
   // TAB 1: MODULE A - TASKS MODULE
   Widget _buildModuleATasksView(List<TaskItem> pendingTasks, List<TaskItem> completedTasks) {
+    final allCombined = [...pendingTasks, ...completedTasks];
+    final branchOptions = <String>{
+      ...widget.state.branches.map((b) => b.name),
+      ...allCombined.map((t) => t.branch).where((b) => b.trim().isNotEmpty),
+    }.toList()
+      ..sort();
+    final departmentOptions = <String>{
+      ...allCombined.map((t) => t.department).where((d) => d.trim().isNotEmpty),
+    }.toList()
+      ..sort();
+    final employeeOptions = <String>{
+      ...allCombined.map((t) => t.assignedTo).where((e) => e.trim().isNotEmpty),
+      ...allCombined.map((t) => t.submitterName).where((e) => e.trim().isNotEmpty),
+    }.toList()
+      ..sort();
+
+    final filteredPending = _taskFilterCriteria.apply(pendingTasks);
+    final filteredCompleted = _taskFilterCriteria.apply(completedTasks);
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
       children: [
@@ -868,6 +899,28 @@ class _SmHubScreenState extends State<SmHubScreen> with SingleTickerProviderStat
           ),
         ),
 
+        const SizedBox(height: 12),
+
+        // Common Filter Options: Branch, Department, Date, Task, Employee, Task Status
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: CommonTaskFilterBar(
+              criteria: _taskFilterCriteria,
+              taskSearchController: _taskSearchController,
+              branches: branchOptions,
+              departments: departmentOptions,
+              employees: employeeOptions,
+              onChanged: () => setState(() {}),
+            ),
+          ),
+        ),
+
         const SizedBox(height: 16),
 
         // Section: Random Tasks Pending (View & Submit Pending Tasks)
@@ -875,7 +928,7 @@ class _SmHubScreenState extends State<SmHubScreen> with SingleTickerProviderStat
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'Random Tasks Pending (${pendingTasks.length})',
+              'Random Tasks Pending (${filteredPending.length})',
               style: GoogleFonts.plusJakartaSans(
                 fontWeight: FontWeight.w800,
                 fontSize: 14,
@@ -897,10 +950,10 @@ class _SmHubScreenState extends State<SmHubScreen> with SingleTickerProviderStat
         ),
         const SizedBox(height: 8),
 
-        if (pendingTasks.isEmpty)
-          _buildEmptyCard('No pending tasks for this store')
+        if (filteredPending.isEmpty)
+          _buildEmptyCard('No pending tasks matching filters')
         else
-          ...pendingTasks.map((t) => _buildSmTaskPendingCard(t)),
+          ...filteredPending.map((t) => _buildSmTaskPendingCard(t)),
 
         const SizedBox(height: 18),
 
@@ -909,7 +962,7 @@ class _SmHubScreenState extends State<SmHubScreen> with SingleTickerProviderStat
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'Task Completed (${completedTasks.length})',
+              'Task Completed (${filteredCompleted.length})',
               style: GoogleFonts.plusJakartaSans(
                 fontWeight: FontWeight.w800,
                 fontSize: 14,
@@ -924,10 +977,10 @@ class _SmHubScreenState extends State<SmHubScreen> with SingleTickerProviderStat
         ),
         const SizedBox(height: 8),
 
-        if (completedTasks.isEmpty)
-          _buildEmptyCard('No submitted tasks yet')
+        if (filteredCompleted.isEmpty)
+          _buildEmptyCard('No submitted tasks matching filters')
         else
-          ...completedTasks.take(4).map((t) => _buildSmTaskCompletedCard(t)),
+          ...filteredCompleted.take(4).map((t) => _buildSmTaskCompletedCard(t)),
       ],
     );
   }
@@ -984,27 +1037,76 @@ class _SmHubScreenState extends State<SmHubScreen> with SingleTickerProviderStat
               overflow: TextOverflow.ellipsis,
             ),
           ],
+          if (task.requiresDmAcknowledgement && !task.dmAcknowledged) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEFF6FF),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: const Color(0xFFBFDBFE)),
+              ),
+              child: Text(
+                'Requires DM Acknowledge & Forward to Staff',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF1D4ED8),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Branch: #104 City Center',
-                style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppColors.textMuted),
+              Expanded(
+                child: Text(
+                  '${task.branch} • ${task.department}',
+                  style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppColors.textMuted),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              OutlinedButton.icon(
+              const SizedBox(width: 8),
+              OutlinedButton(
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   foregroundColor: const Color(0xFF2563EB),
                   side: const BorderSide(color: Color(0xFF2563EB)),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
                 ),
-                icon: const Icon(Icons.info_outline_rounded, size: 14),
-                label: const Text('View Details', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                 onPressed: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => TaskDetailsScreen(
+                        task: task,
+                        state: widget.state,
+                      ),
+                    ),
+                  );
+                },
+                child: Text(
+                  task.requiresDmAcknowledgement && !task.dmAcknowledged
+                      ? 'Acknowledge'
+                      : 'Details',
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(width: 6),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  backgroundColor: AppColors.primaryGreen,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                ),
+                icon: const Icon(Icons.send_rounded, size: 13),
+                label: const Text('Submit', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => SubmitTaskScreen(
                         task: task,
                         state: widget.state,
                       ),
@@ -1050,11 +1152,12 @@ class _SmHubScreenState extends State<SmHubScreen> with SingleTickerProviderStat
           ),
           IconButton(
             icon: const Icon(Icons.visibility_outlined, size: 18, color: Color(0xFF64748B)),
-            tooltip: 'View submitted record (Not editable)',
+            tooltip: 'Review / Close submitted task',
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => SubmittedTasksScreen(
+                  builder: (_) => TaskDetailsScreen(
+                    task: task,
                     state: widget.state,
                   ),
                 ),
@@ -2057,6 +2160,7 @@ class _SmHubScreenState extends State<SmHubScreen> with SingleTickerProviderStat
               MaterialPageRoute(
                 builder: (_) => ArearsReportScreen(
                   items: const [],
+                  state: widget.state,
                   onNavigateToTab: (index) {
                     widget.state.setNavIndex(index);
                   },

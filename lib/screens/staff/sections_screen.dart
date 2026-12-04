@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../providers/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/notification_button.dart';
+import '../notifications_screen.dart';
 import 'display_management_screen.dart';
 
 class StoreSection {
@@ -25,7 +26,7 @@ class StoreSection {
   });
 }
 
-class SectionsScreen extends StatelessWidget {
+class SectionsScreen extends StatefulWidget {
   final AppState state;
   final VoidCallback onOpenDrawer;
 
@@ -36,97 +37,74 @@ class SectionsScreen extends StatelessWidget {
   });
 
   @override
+  State<SectionsScreen> createState() => _SectionsScreenState();
+}
+
+class _SectionsScreenState extends State<SectionsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        widget.state.loadStaffDisplayUpdates();
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final currentDept = state.currentUser.department.toLowerCase();
-    final staffName = state.currentUser.name;
+    final state = widget.state;
+    final onOpenDrawer = widget.onOpenDrawer;
+
+    final displayUpdatesMap = state.staffDisplayUpdates;
+    final rawDisplaySections = displayUpdatesMap?['sections'] is List
+        ? displayUpdatesMap!['sections'] as List
+        : (displayUpdatesMap?['store_department_sections'] is Map &&
+                displayUpdatesMap!['store_department_sections']['sections'] is List
+            ? displayUpdatesMap['store_department_sections']['sections'] as List
+            : const []);
 
     final apiSections = state.staffDashboardData?.storeDepartmentSections.sections;
-    final List<StoreSection> sections;
+    final List<StoreSection> sections = [];
 
-    if (apiSections != null && apiSections.isNotEmpty) {
-      sections = apiSections.map((s) {
-        return StoreSection(
+    if (rawDisplaySections.isNotEmpty) {
+      for (final item in rawDisplaySections) {
+        if (item is Map<String, dynamic>) {
+          final name = item['name']?.toString() ?? 'Section';
+          final score = (item['audit_score'] is num)
+              ? (item['audit_score'] as num).toDouble()
+              : (double.tryParse(item['audit_score']?.toString() ?? '0') ?? 0.0);
+          final skus = (item['total_skus'] is int)
+              ? item['total_skus'] as int
+              : (int.tryParse(item['total_skus']?.toString() ?? '0') ?? 0);
+          sections.add(StoreSection(
+            name: name,
+            code: item['section_id']?.toString() ?? '',
+            supervisor: item['supervisor']?.toString() ?? 'Unassigned',
+            totalSkus: skus,
+            complianceRate: (score / 100.0).clamp(0.0, 1.0),
+            icon: _getSectionIcon(name),
+            accentColor: _getSectionColor(name),
+          ));
+        }
+      }
+    } else if (apiSections != null && apiSections.isNotEmpty) {
+      for (final s in apiSections) {
+        sections.add(StoreSection(
           name: s.name,
           code: s.sectionId,
           supervisor: s.supervisor,
-          totalSkus: 350,
-          complianceRate: s.auditScore / 100.0,
+          totalSkus: 0,
+          complianceRate: (s.auditScore / 100.0).clamp(0.0, 1.0),
           icon: _getSectionIcon(s.name),
           accentColor: _getSectionColor(s.name),
-        );
-      }).toList();
-    } else {
-      sections = [
-        StoreSection(
-          name: 'Fresh Produce',
-          code: 'SEC-01',
-          supervisor: currentDept.contains('produce')
-              ? '$staffName (Assigned)'
-              : 'Produce Section Lead',
-          totalSkus: 420,
-          complianceRate: 0.94,
-          icon: Icons.eco_rounded,
-          accentColor: const Color(0xFF16A34A),
-        ),
-        StoreSection(
-          name: 'Dairy & Chilled Foods',
-          code: 'SEC-02',
-          supervisor: currentDept.contains('dairy')
-              ? '$staffName (Assigned)'
-              : 'Dairy Operations Lead',
-          totalSkus: 680,
-          complianceRate: 0.88,
-          icon: Icons.egg_alt_rounded,
-          accentColor: const Color(0xFF0284C7),
-        ),
-        StoreSection(
-          name: 'Meat & Seafood',
-          code: 'SEC-03',
-          supervisor: currentDept.contains('meat') || currentDept.contains('seafood')
-              ? '$staffName (Assigned)'
-              : 'Meat & Butchery Lead',
-          totalSkus: 310,
-          complianceRate: 0.97,
-          icon: Icons.restaurant_rounded,
-          accentColor: const Color(0xFFDC2626),
-        ),
-        StoreSection(
-          name: 'Bakery & Confectionery',
-          code: 'SEC-04',
-          supervisor: currentDept.contains('bakery')
-              ? '$staffName (Assigned)'
-              : 'Bakery Section Lead',
-          totalSkus: 240,
-          complianceRate: 0.91,
-          icon: Icons.bakery_dining_rounded,
-          accentColor: const Color(0xFFD97706),
-        ),
-        StoreSection(
-          name: 'Dry Grocery & Store Ops',
-          code: 'SEC-05',
-          supervisor: (currentDept.contains('store') || currentDept.contains('grocery'))
-              ? '$staffName (Assigned)'
-              : 'Store Operations Lead',
-          totalSkus: 1850,
-          complianceRate: 0.85,
-          icon: Icons.local_grocery_store_rounded,
-          accentColor: const Color(0xFF7C3AED),
-        ),
-        StoreSection(
-          name: 'Household & Personal Care',
-          code: 'SEC-06',
-          supervisor: currentDept.contains('household')
-              ? '$staffName (Assigned)'
-              : 'Household Operations Lead',
-          totalSkus: 920,
-          complianceRate: 0.96,
-          icon: Icons.cleaning_services_rounded,
-          accentColor: const Color(0xFF0D9488),
-        ),
-      ];
+        ));
+      }
     }
 
-    return Scaffold(
+    return ListenableBuilder(
+      listenable: state,
+      builder: (context, _) => Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
       appBar: AppBar(
         backgroundColor: AppColors.primaryGreen,
@@ -147,12 +125,22 @@ class SectionsScreen extends StatelessWidget {
         actions: [
           NotificationBellButton(
             count: state.unreadNotifications,
-            onTap: () => state.clearNotifications(),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => NotificationsScreen(state: state),
+                ),
+              );
+            },
           ),
           const SizedBox(width: 4),
         ],
       ),
-      body: ListView(
+      body: RefreshIndicator(
+        color: AppColors.primaryGreen,
+        onRefresh: () => state.loadStaffDisplayUpdates(),
+        child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           // Module 8: Daily Display Management Action Card
@@ -261,6 +249,25 @@ class SectionsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
+
+          if (sections.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFF1F5F9)),
+              ),
+              child: Center(
+                child: Text(
+                  'No store sections available yet. Pull down to refresh.',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 13,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ),
+            ),
 
           ...sections.map((s) {
             return Container(
@@ -377,6 +384,8 @@ class SectionsScreen extends StatelessWidget {
           }),
         ],
       ),
+    ),
+    ),
     );
   }
 

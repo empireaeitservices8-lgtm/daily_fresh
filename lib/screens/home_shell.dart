@@ -29,7 +29,9 @@ class _HomeShellState extends State<HomeShell> {
     super.initState();
     // Pre-fetch live dashboard summary and pending tasks safely after first frame build
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
+      if (mounted &&
+          !widget.state.isGeneralManager &&
+          !widget.state.isStoreManager) {
         widget.state.loadDashboardSummary();
         widget.state.loadPendingTasks();
       }

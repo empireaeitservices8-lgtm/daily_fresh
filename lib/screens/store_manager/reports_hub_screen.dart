@@ -199,6 +199,7 @@ class ReportsHubScreen extends StatelessWidget {
                       MaterialPageRoute(
                         builder: (_) => ChecklistDetailsScreen(
                           item: checklistItem,
+                          state: state,
                           onUpdated: () {},
                         ),
                       ),
@@ -236,7 +237,7 @@ class ReportsHubScreen extends StatelessWidget {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => const DisplayManagementScreen(),
+                          builder: (_) => DisplayManagementScreen(state: state),
                         ),
                       );
                     },
@@ -257,7 +258,7 @@ class ReportsHubScreen extends StatelessWidget {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => const RegistersScreen(),
+                          builder: (_) => RegistersScreen(state: state),
                         ),
                       );
                     },
@@ -321,7 +322,7 @@ class ReportsHubScreen extends StatelessWidget {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => const ArearsReportScreen(),
+                          builder: (_) => ArearsReportScreen(state: state),
                         ),
                       );
                     },

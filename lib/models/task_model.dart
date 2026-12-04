@@ -58,6 +58,15 @@ class TaskItem {
   int? branchId;
   String? branchCode;
   int? departmentId;
+  int? assignedToId;
+  bool requiresDmAcknowledgement;
+  bool dmAcknowledged;
+  String? closedBy;
+  DateTime? closedAt;
+  String? closureNote;
+  double? executionVarianceHours;
+  double? executionVarianceDays;
+  String? executionSpeedLabel;
   List<Map<String, dynamic>>? assignments;
 
   TaskItem({
@@ -67,16 +76,16 @@ class TaskItem {
     required this.priority,
     this.status = TaskStatus.pending,
     required this.description,
-    this.branch = 'Kochi Central Hypermarket',
+    this.branch = '',
     String? department,
     DateTime? createdDate,
     DateTime? targetExecutionDate,
     DateTime? deadline,
-    this.submitterName = 'Juan Dela Cruz',
+    this.submitterName = '',
     String? assignedTo,
-    this.assignedBy = 'Alexander Wright (GM)',
+    this.assignedBy = '',
     this.executionLevel = 'Mid-Level',
-    this.branchLocation = 'City Center, Kochi',
+    this.branchLocation = '',
     this.skuCount,
     this.discrepancyFound,
     this.discrepancyDetails,
@@ -90,6 +99,15 @@ class TaskItem {
     this.branchId,
     this.branchCode,
     this.departmentId,
+    this.assignedToId,
+    this.requiresDmAcknowledgement = false,
+    this.dmAcknowledged = false,
+    this.closedBy,
+    this.closedAt,
+    this.closureNote,
+    this.executionVarianceHours,
+    this.executionVarianceDays,
+    this.executionSpeedLabel,
     this.assignments,
   })  : assignedTo = assignedTo ?? submitterName,
         department = department ?? category,
@@ -120,11 +138,11 @@ class TaskItem {
 
     final String statusStr = (json['status'] ?? '').toString().toLowerCase();
     TaskStatus status = defaultStatus;
-    if (statusStr.contains('comp') || statusStr.contains('subm')) {
+    if (statusStr.contains('comp') || statusStr.contains('subm') || statusStr.contains('clos')) {
       status = TaskStatus.completed;
     } else if (statusStr.contains('prog')) {
       status = TaskStatus.inProgress;
-    } else if (statusStr.contains('over')) {
+    } else if (statusStr.contains('over') || statusStr.contains('arrear')) {
       status = TaskStatus.overdue;
     } else if (statusStr.contains('pend')) {
       status = TaskStatus.pending;
@@ -164,6 +182,30 @@ class TaskItem {
     final int? branchId = json['branch'] is int ? json['branch'] as int : int.tryParse(json['branch']?.toString() ?? '');
     final String? branchCode = json['branch_code']?.toString();
     final int? departmentId = json['department'] is int ? json['department'] as int : int.tryParse(json['department']?.toString() ?? '');
+    final int? assignedToId = json['assigned_to'] is int ? json['assigned_to'] as int : int.tryParse(json['assigned_to']?.toString() ?? '');
+
+    // Submission & GM closure lifecycle fields
+    DateTime? submittedAt;
+    String? submissionDetails;
+    List<String> submissionFiles = [];
+    if (json['submission'] is Map<String, dynamic>) {
+      final sub = json['submission'] as Map<String, dynamic>;
+      if (sub['submitted_at'] != null) {
+        submittedAt = DateTime.tryParse(sub['submitted_at'].toString())?.toLocal();
+      }
+      if (sub['details'] != null) {
+        submissionDetails = sub['details'].toString();
+      }
+      if (sub['files'] is List) {
+        submissionFiles = List<String>.from((sub['files'] as List).map((f) => f.toString()));
+      }
+    } else if (json['submitted_at'] != null) {
+      submittedAt = DateTime.tryParse(json['submitted_at'].toString())?.toLocal();
+    }
+
+    final DateTime? closedAt = json['closed_at'] != null
+        ? DateTime.tryParse(json['closed_at'].toString())?.toLocal()
+        : null;
 
     final hour = deadline.hour % 12 == 0 ? 12 : deadline.hour % 12;
     final minute = deadline.minute.toString().padLeft(2, '0');
@@ -192,6 +234,18 @@ class TaskItem {
       branchId: branchId,
       branchCode: branchCode,
       departmentId: departmentId,
+      assignedToId: assignedToId,
+      actionsTaken: submissionDetails ?? json['actions_taken']?.toString(),
+      photoUrls: submissionFiles,
+      submittedAt: submittedAt,
+      requiresDmAcknowledgement: json['requires_dm_acknowledgement'] == true,
+      dmAcknowledged: json['dm_acknowledged'] == true,
+      closedBy: json['closed_by_name']?.toString() ?? json['closed_by']?.toString(),
+      closedAt: closedAt,
+      closureNote: json['closure_note']?.toString(),
+      executionVarianceHours: (json['execution_variance_hours'] as num?)?.toDouble(),
+      executionVarianceDays: (json['execution_variance_days'] as num?)?.toDouble(),
+      executionSpeedLabel: json['execution_speed_label']?.toString(),
       syncStatus: SyncStatus.synced,
     );
   }
@@ -226,6 +280,15 @@ class TaskItem {
     int? branchId,
     String? branchCode,
     int? departmentId,
+    int? assignedToId,
+    bool? requiresDmAcknowledgement,
+    bool? dmAcknowledged,
+    String? closedBy,
+    DateTime? closedAt,
+    String? closureNote,
+    double? executionVarianceHours,
+    double? executionVarianceDays,
+    String? executionSpeedLabel,
     List<Map<String, dynamic>>? assignments,
   }) {
     return TaskItem(
@@ -258,6 +321,15 @@ class TaskItem {
       branchId: branchId ?? this.branchId,
       branchCode: branchCode ?? this.branchCode,
       departmentId: departmentId ?? this.departmentId,
+      assignedToId: assignedToId ?? this.assignedToId,
+      requiresDmAcknowledgement: requiresDmAcknowledgement ?? this.requiresDmAcknowledgement,
+      dmAcknowledged: dmAcknowledged ?? this.dmAcknowledged,
+      closedBy: closedBy ?? this.closedBy,
+      closedAt: closedAt ?? this.closedAt,
+      closureNote: closureNote ?? this.closureNote,
+      executionVarianceHours: executionVarianceHours ?? this.executionVarianceHours,
+      executionVarianceDays: executionVarianceDays ?? this.executionVarianceDays,
+      executionSpeedLabel: executionSpeedLabel ?? this.executionSpeedLabel,
       assignments: assignments ?? this.assignments,
     );
   }

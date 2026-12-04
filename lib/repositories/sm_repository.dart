@@ -8,124 +8,153 @@ import '../services/app_logger.dart';
 import '../services/dio_client.dart';
 
 abstract class ISmRepository {
-  Future<Map<String, dynamic>> fetchDashboardSummary();
-  Future<List<TaskItem>> fetchBranchTasks({String? status, String? level});
+  Future<Map<String, dynamic>?> fetchDashboardSummary();
+  Future<Map<String, dynamic>?> fetchStoreManagerDashboard();
+  Future<List<TaskItem>> fetchBranchTasks({String? status, String? level, String? scope});
+  Future<List<TaskItem>> fetchTasksPendingQueue();
   Future<Map<String, dynamic>> delegateTask(Map<String, dynamic> data);
+  Future<bool> acknowledgeTask({required dynamic taskId, required dynamic assignedTo});
+  Future<TaskItem?> updateTask(dynamic taskId, Map<String, dynamic> patchData);
+  Future<TaskItem?> closeTask({required dynamic taskId, required String closureNote});
   Future<List<ChecklistItem>> fetchChecklists({String? tab});
   Future<List<Map<String, dynamic>>> fetchArrearsList();
   Future<bool> requestArrearsOverride({required String arrearsId, required String reason});
-  Future<List<Map<String, dynamic>>> fetchBranchStaff({int? branchId});
+  Future<List<Map<String, dynamic>>> fetchBranchStaff({int? branchId, int? departmentId});
+  Future<Map<String, dynamic>?> createStaffUser(Map<String, dynamic> userData);
   Future<bool> submitTask({required dynamic taskId, required String details, List<String>? files});
   Future<bool> deleteTask(dynamic taskId);
   Future<SmEodReportsResponse> fetchEodReports();
   Future<SmAuditReviewResponse> fetchAuditReview();
 }
 
-/// Store Manager Repository with Dio Client and resilient offline fallback
+/// Department / Store Manager (DM) Repository backed strictly by live APIs
 class SmRepository implements ISmRepository {
   final DioClient _client;
 
   SmRepository({DioClient? client}) : _client = client ?? DioClient.instance;
 
-  @override
-  Future<Map<String, dynamic>> fetchDashboardSummary() async {
-    try {
-      final response = await _client.get(APIEndPoints.dashboardSummary);
-      if (response.statusCode != null && response.statusCode! >= 200 && response.statusCode! < 300) {
-        if (response.data is Map<String, dynamic>) {
-          AppLogger.i('🏬 [SM REPOSITORY] Successfully fetched SM store dashboard summary');
-          return response.data as Map<String, dynamic>;
-        }
-      }
-    } on DioException catch (e) {
-      AppLogger.w('⚠️ [SM REPOSITORY] Dashboard summary fetch failed (${e.message}). Using offline fallback.');
-    } catch (e) {
-      AppLogger.w('⚠️ [SM REPOSITORY] Unexpected error in SM summary: $e');
-    }
+  bool _isSuccessStatus(int? code) => code != null && code >= 200 && code < 300;
 
-    // Enterprise Store Level Fallback matching GET /dashboard/summary/ schema
-    return {
-      'overall_overview': {
-        'regional_branches': {'count': 1, 'status': 'Active'},
-        'sop_departments': {'count': 0, 'status': 'Needs Attention'},
-        'staff_on_duty': {'count': 8, 'status': 'Roster'},
-        'compliance_rate': {'percentage': 50, 'status': 'At Risk'}
-      },
-      'operational_task_pipeline': {
-        'total': 13,
-        'pending': 8,
-        'in_progress': 0,
-        'completed': 5,
-        'overdue': 0
-      },
-      'delegated_tasks_pipeline': {
-        'total': 2
-      },
-      'branch_name': 'DayFresh Hypermarket #104 - City Center',
-      'total_staff': 8,
-      'active_shift_staff': 8,
-      'department_count': 0,
-      'total_tasks': 13,
-      'pending_tasks': 8,
-      'in_progress_tasks': 0,
-      'completed_tasks': 5,
-      'overdue_tasks': 0,
-      'compliance_rate': 0.50,
-      'arrears_count': 0,
-      'source': 'offline_fallback',
-    };
+  List<Map<String, dynamic>> _extractMapList(dynamic data, [String? nestedKey]) {
+    List raw = [];
+    if (data is List) {
+      raw = data;
+    } else if (data is Map<String, dynamic>) {
+      if (nestedKey != null && data[nestedKey] is List) {
+        raw = data[nestedKey] as List;
+      } else if (data['results'] is List) {
+        raw = data['results'] as List;
+      } else if (data['data'] is List) {
+        raw = data['data'] as List;
+      }
+    }
+    return raw.whereType<Map<String, dynamic>>().toList();
   }
 
   @override
-  Future<List<TaskItem>> fetchBranchTasks({String? status, String? level}) async {
-    final endpoint = APIEndPoints.tasksFiltered(status: status, level: level);
+  Future<Map<String, dynamic>?> fetchStoreManagerDashboard() async {
     try {
-      final response = await _client.get(endpoint);
-      if (response.statusCode != null && response.statusCode! >= 200 && response.statusCode! < 300) {
-        final data = response.data;
-        List rawList = [];
-        if (data is Map<String, dynamic>) {
-          if (data['results'] is List) {
-            rawList = data['results'] as List;
-          } else if (data['data'] is List) {
-            rawList = data['data'] as List;
-          } else if (data['tasks'] is List) {
-            rawList = data['tasks'] as List;
-          }
-        } else if (data is List) {
-          rawList = data;
-        }
-
-        final tasks = <TaskItem>[];
-        for (final item in rawList) {
-          if (item is Map<String, dynamic>) {
-            final task = _mapJsonToTaskItem(item, status);
-            if (task != null) tasks.add(task);
-          }
-        }
-        AppLogger.i('🏬 [SM REPOSITORY] Loaded ${tasks.length} branch tasks from $endpoint');
-        return tasks;
+      final res = await _client.get(APIEndPoints.storeManagerDashboard);
+      if (_isSuccessStatus(res.statusCode) && res.data is Map<String, dynamic>) {
+        AppLogger.i('🏬 [DM REPOSITORY] Fetched ${APIEndPoints.storeManagerDashboard}');
+        return res.data as Map<String, dynamic>;
       }
-    } on DioException catch (e) {
-      AppLogger.w('⚠️ [SM REPOSITORY] Tasks fetch failed (${e.message}). Using local cache.');
     } catch (e) {
-      AppLogger.w('⚠️ [SM REPOSITORY] Tasks fetch error: $e');
+      AppLogger.w('⚠️ [DM REPOSITORY] fetchStoreManagerDashboard failed: $e');
+    }
+    return null;
+  }
+
+  @override
+  Future<Map<String, dynamic>?> fetchDashboardSummary() async {
+    try {
+      final response = await _client.get(APIEndPoints.dashboardSummary);
+      if (_isSuccessStatus(response.statusCode) &&
+          response.data is Map<String, dynamic>) {
+        AppLogger.i('🏬 [DM REPOSITORY] Fetched DM dashboard summary from ${APIEndPoints.dashboardSummary}');
+        return response.data as Map<String, dynamic>;
+      }
+    } catch (e) {
+      AppLogger.w('⚠️ [DM REPOSITORY] ${APIEndPoints.dashboardSummary} failed ($e), trying ${APIEndPoints.storeManagerDashboard}');
     }
 
+    try {
+      final smRes = await _client.get(APIEndPoints.storeManagerDashboard);
+      if (_isSuccessStatus(smRes.statusCode) && smRes.data is Map<String, dynamic>) {
+        AppLogger.i('🏬 [DM REPOSITORY] Fetched DM summary from ${APIEndPoints.storeManagerDashboard}');
+        return smRes.data as Map<String, dynamic>;
+      }
+      throw DioException(
+        requestOptions: smRes.requestOptions,
+        response: smRes,
+        message: 'Unexpected DM dashboard response: ${smRes.statusCode}',
+      );
+    } catch (e) {
+      AppLogger.w('⚠️ [DM REPOSITORY] Dashboard summary fetch failed: $e');
+      rethrow;
+    }
+  }
+
+  @override
+  Future<List<TaskItem>> fetchBranchTasks({
+    String? status,
+    String? level,
+    String? scope,
+  }) async {
+    final endpoint = APIEndPoints.tasksFiltered(status: status, level: level, scope: scope);
+    try {
+      final response = await _client.get(endpoint);
+      if (_isSuccessStatus(response.statusCode)) {
+        final rawList = _extractMapList(response.data, 'tasks');
+        final tasks = <TaskItem>[];
+        for (final item in rawList) {
+          final task = _mapJsonToTaskItem(item, status);
+          if (task != null) tasks.add(task);
+        }
+        AppLogger.i('🏬 [DM REPOSITORY] Loaded ${tasks.length} tasks from $endpoint');
+        return tasks;
+      }
+      throw DioException(
+        requestOptions: response.requestOptions,
+        response: response,
+        message: 'Unexpected tasks response: ${response.statusCode}',
+      );
+    } catch (e) {
+      AppLogger.w('⚠️ [DM REPOSITORY] Tasks fetch error: $e');
+      rethrow;
+    }
+  }
+
+  @override
+  Future<List<TaskItem>> fetchTasksPendingQueue() async {
+    try {
+      final response = await _client.get(APIEndPoints.tasksPendingQueue);
+      if (_isSuccessStatus(response.statusCode)) {
+        final rawList = _extractMapList(response.data, 'tasks');
+        final tasks = <TaskItem>[];
+        for (final item in rawList) {
+          final task = _mapJsonToTaskItem(item, 'pending');
+          if (task != null) tasks.add(task);
+        }
+        return tasks;
+      }
+    } catch (e) {
+      AppLogger.w('⚠️ [DM REPOSITORY] fetchTasksPendingQueue error: $e');
+    }
     return [];
   }
 
   @override
   Future<Map<String, dynamic>> delegateTask(Map<String, dynamic> data) async {
-    AppLogger.i('🚀 [SM REPOSITORY] Delegating task to branch staff: ${data['name']}');
+    AppLogger.i('🚀 [DM REPOSITORY] Creating department task: ${data['name']}');
     try {
       final response = await _client.post(
         APIEndPoints.tasks,
         data: data,
       );
 
-      if (response.statusCode != null && response.statusCode! >= 200 && response.statusCode! < 300) {
-        AppLogger.i('✅ [SM REPOSITORY] Task delegated successfully via Dio API');
+      if (_isSuccessStatus(response.statusCode)) {
+        AppLogger.i('✅ [DM REPOSITORY] Task created successfully via Dio API');
         if (response.data is Map<String, dynamic>) {
           return response.data as Map<String, dynamic>;
         }
@@ -138,9 +167,61 @@ class SmRepository implements ISmRepository {
         );
       }
     } catch (e) {
-      AppLogger.w('⚠️ [SM REPOSITORY] Delegate task API error: $e');
+      AppLogger.w('⚠️ [DM REPOSITORY] Delegate task API error: $e');
       rethrow;
     }
+  }
+
+  @override
+  Future<bool> acknowledgeTask({
+    required dynamic taskId,
+    required dynamic assignedTo,
+  }) async {
+    final cleanId = taskId.toString().replaceAll('api-task-', '').replaceAll('task-', '');
+    try {
+      final response = await _client.post(
+        APIEndPoints.acknowledgeTask(cleanId),
+        data: {'assigned_to': assignedTo},
+      );
+      return _isSuccessStatus(response.statusCode);
+    } catch (e) {
+      AppLogger.w('⚠️ [DM REPOSITORY] acknowledgeTask error for #$cleanId: $e');
+      return false;
+    }
+  }
+
+  @override
+  Future<TaskItem?> updateTask(dynamic taskId, Map<String, dynamic> patchData) async {
+    final cleanId = taskId.toString().replaceAll('api-task-', '').replaceAll('task-', '');
+    try {
+      final response = await _client.patch(APIEndPoints.updateTask(cleanId), data: patchData);
+      if (_isSuccessStatus(response.statusCode) && response.data is Map<String, dynamic>) {
+        return TaskItem.fromApiJson(response.data as Map<String, dynamic>);
+      }
+    } catch (e) {
+      AppLogger.w('⚠️ [DM REPOSITORY] updateTask error for #$cleanId: $e');
+    }
+    return null;
+  }
+
+  @override
+  Future<TaskItem?> closeTask({
+    required dynamic taskId,
+    required String closureNote,
+  }) async {
+    final cleanId = taskId.toString().replaceAll('api-task-', '').replaceAll('task-', '');
+    try {
+      final response = await _client.post(
+        APIEndPoints.closeTask(cleanId),
+        data: {'closure_note': closureNote},
+      );
+      if (_isSuccessStatus(response.statusCode) && response.data is Map<String, dynamic>) {
+        return TaskItem.fromApiJson(response.data as Map<String, dynamic>, defaultStatus: TaskStatus.completed);
+      }
+    } catch (e) {
+      AppLogger.w('⚠️ [DM REPOSITORY] closeTask error for #$cleanId: $e');
+    }
+    return null;
   }
 
   @override
@@ -153,17 +234,14 @@ class SmRepository implements ISmRepository {
     final endpoint = APIEndPoints.submitTask(cleanId);
     final payload = {
       'details': details,
-      'files': files ?? [
-        '/media/task1_photo1.jpg',
-        '/media/task1_photo2.jpg',
-      ],
+      if (files != null && files.isNotEmpty) 'files': files,
       'status': 'completed',
     };
     try {
       final response = await _client.post(endpoint, data: payload);
-      return response.statusCode != null && response.statusCode! >= 200 && response.statusCode! < 300;
+      return _isSuccessStatus(response.statusCode);
     } catch (e) {
-      AppLogger.w('⚠️ [SM REPOSITORY] submitTask error: $e');
+      AppLogger.w('⚠️ [DM REPOSITORY] submitTask error: $e');
       return false;
     }
   }
@@ -172,12 +250,12 @@ class SmRepository implements ISmRepository {
   Future<bool> deleteTask(dynamic taskId) async {
     final cleanId = taskId.toString().replaceAll('api-task-', '').replaceAll('task-', '');
     final endpoint = APIEndPoints.deleteTask(cleanId);
-    AppLogger.i('🗑️ [SM REPOSITORY] Deleting branch task #$cleanId via $endpoint');
+    AppLogger.i('🗑️ [DM REPOSITORY] Deleting department task #$cleanId via $endpoint');
     try {
       final response = await _client.delete(endpoint);
-      return response.statusCode != null && response.statusCode! >= 200 && response.statusCode! < 300;
+      return _isSuccessStatus(response.statusCode);
     } catch (e) {
-      AppLogger.w('⚠️ [SM REPOSITORY] deleteTask error for #$cleanId: $e');
+      AppLogger.w('⚠️ [DM REPOSITORY] deleteTask error for #$cleanId: $e');
       return false;
     }
   }
@@ -190,26 +268,17 @@ class SmRepository implements ISmRepository {
 
     try {
       final response = await _client.get(endpoint);
-      if (response.statusCode != null && response.statusCode! >= 200 && response.statusCode! < 300) {
-        final data = response.data;
-        List rawList = [];
-        if (data is Map<String, dynamic> && data['results'] is List) {
-          rawList = data['results'] as List;
-        } else if (data is List) {
-          rawList = data;
-        }
-
+      if (_isSuccessStatus(response.statusCode)) {
+        final rawList = _extractMapList(response.data);
         final items = <ChecklistItem>[];
         for (final item in rawList) {
-          if (item is Map<String, dynamic>) {
-            final chk = _mapJsonToChecklist(item);
-            if (chk != null) items.add(chk);
-          }
+          final chk = _mapJsonToChecklist(item);
+          if (chk != null) items.add(chk);
         }
         return items;
       }
     } catch (e) {
-      AppLogger.w('⚠️ [SM REPOSITORY] Checklists fetch failed: $e');
+      AppLogger.w('⚠️ [DM REPOSITORY] Checklists fetch failed: $e');
     }
     return [];
   }
@@ -218,181 +287,86 @@ class SmRepository implements ISmRepository {
   Future<List<Map<String, dynamic>>> fetchArrearsList() async {
     try {
       final response = await _client.get(APIEndPoints.arrears);
-      if (response.statusCode != null && response.statusCode! >= 200 && response.statusCode! < 300) {
-        final data = response.data;
-        if (data is Map<String, dynamic> && data['results'] is List) {
-          return List<Map<String, dynamic>>.from(data['results']);
-        } else if (data is List) {
-          return List<Map<String, dynamic>>.from(data);
-        }
+      if (_isSuccessStatus(response.statusCode)) {
+        return _extractMapList(response.data);
       }
     } catch (e) {
-      AppLogger.w('⚠️ [SM REPOSITORY] Arrears fetch failed: $e. Using offline mock.');
+      AppLogger.w('⚠️ [DM REPOSITORY] Arrears fetch failed: $e');
     }
-
-    return [
-      {
-        'id': 'arr-101',
-        'report_title': 'Daily HR & Shift Attendance Report (Calicut)',
-        'department': 'Human Resources',
-        'missed_deadline': 'Yesterday 01:00 PM',
-        'arrears_status': 'hardlocked',
-        'reason': 'Biometric sync delayed due to network issue',
-        'requires_override': true,
-      },
-      {
-        'id': 'arr-102',
-        'report_title': 'Section Display Arrangement (Produce Aisle SEC-01)',
-        'department': 'Fresh Produce',
-        'missed_deadline': 'Today 10:00 AM',
-        'arrears_status': 'hardlocked',
-        'reason': '10:00 AM photo upload cutoff elapsed',
-        'requires_override': true,
-      },
-    ];
+    return [];
   }
 
   @override
   Future<bool> requestArrearsOverride({required String arrearsId, required String reason}) async {
-    final endpoint = APIEndPoints.requestArrearsOverride(arrearsId);
-    AppLogger.i('🚀 [SM REPOSITORY] Requesting arrears override for #$arrearsId');
+    final cleanId = arrearsId.replaceAll('arr-', '');
+    final endpoint = APIEndPoints.requestArrearsOverride(cleanId);
+    AppLogger.i('🚀 [DM REPOSITORY] Requesting arrears override for #$cleanId');
     try {
       final response = await _client.post(
         endpoint,
-        data: {'reason': reason, 'requested_by': 'Store Manager'},
+        data: {'reason': reason},
       );
-      return response.statusCode != null && response.statusCode! >= 200 && response.statusCode! < 300;
+      return _isSuccessStatus(response.statusCode);
     } catch (e) {
-      AppLogger.w('⚠️ [SM REPOSITORY] Arrears override request error: $e');
+      AppLogger.w('⚠️ [DM REPOSITORY] Arrears override request error: $e');
       return false;
     }
   }
 
   @override
-  Future<List<Map<String, dynamic>>> fetchBranchStaff({int? branchId}) async {
-    return [
-      {
-        'id': 16,
-        'name': 'Aslam (aslam aslam)',
-        'role': 'Store Staff',
-        'department': 'Inventory',
-        'shift': 'Morning (08:00 AM - 04:00 PM)',
-        'pending_tasks': 2,
-        'completed_tasks': 8,
-        'compliance': 0.95,
-      },
-      {
-        'id': 17,
-        'name': 'Maria Santos',
-        'role': 'Produce Lead',
-        'department': 'Fresh Produce',
-        'shift': 'Morning (06:00 AM - 02:00 PM)',
-        'pending_tasks': 1,
-        'completed_tasks': 12,
-        'compliance': 0.98,
-      },
-      {
-        'id': 18,
-        'name': 'Ahmed Khan',
-        'role': 'Dairy Supervisor',
-        'department': 'Dairy & Chilled Foods',
-        'shift': 'General (09:00 AM - 05:00 PM)',
-        'pending_tasks': 0,
-        'completed_tasks': 10,
-        'compliance': 1.00,
-      },
-      {
-        'id': 19,
-        'name': 'Priya Sharma',
-        'role': 'Bakery Head',
-        'department': 'Fresh Bakery',
-        'shift': 'Early (05:00 AM - 01:00 PM)',
-        'pending_tasks': 1,
-        'completed_tasks': 7,
-        'compliance': 0.90,
-      },
-      {
-        'id': 20,
-        'name': 'Suresh Kumar',
-        'role': 'Inventory Lead',
-        'department': 'Inventory & Warehouse',
-        'shift': 'General (09:00 AM - 05:00 PM)',
-        'pending_tasks': 1,
-        'completed_tasks': 14,
-        'compliance': 0.96,
-      },
-    ];
+  Future<List<Map<String, dynamic>>> fetchBranchStaff({
+    int? branchId,
+    int? departmentId,
+  }) async {
+    try {
+      final response = await _client.get(APIEndPoints.users);
+      if (_isSuccessStatus(response.statusCode)) {
+        final list = _extractMapList(response.data);
+        AppLogger.i('🏬 [DM REPOSITORY] Loaded ${list.length} users from ${APIEndPoints.users}');
+        return list;
+      }
+    } catch (e) {
+      AppLogger.w('⚠️ [DM REPOSITORY] ${APIEndPoints.users} failed ($e), trying assignable_users');
+    }
+
+    try {
+      final response = await _client.get(
+        APIEndPoints.assignableUsers(branch: branchId, department: departmentId),
+      );
+      if (_isSuccessStatus(response.statusCode)) {
+        return _extractMapList(response.data);
+      }
+    } catch (e) {
+      AppLogger.w('⚠️ [DM REPOSITORY] fetchBranchStaff error: $e');
+    }
+    return [];
+  }
+
+  @override
+  Future<Map<String, dynamic>?> createStaffUser(Map<String, dynamic> userData) async {
+    try {
+      final res = await _client.post(APIEndPoints.users, data: userData);
+      if (_isSuccessStatus(res.statusCode) && res.data is Map<String, dynamic>) {
+        return res.data as Map<String, dynamic>;
+      }
+    } catch (e) {
+      AppLogger.w('⚠️ [DM REPOSITORY] createStaffUser error: $e');
+    }
+    return null;
   }
 
   TaskItem? _mapJsonToTaskItem(Map<String, dynamic> json, String? requestedStatus) {
     try {
-      final int rawId = json['id'] is int ? json['id'] : int.tryParse(json['id'].toString()) ?? 1;
-      final String rawName = json['name'] ?? 'Store Task';
-      final String details = json['details'] ?? '';
-      final String branchName = json['branch_name'] ?? json['branch_code'] ?? 'Branch ${json['branch'] ?? '1'}';
-      final String deptName = json['department_name'] ?? 'Operations';
-      final String levelStr = (json['level'] ?? 'mid_level').toString().toLowerCase();
-
-      String executionLevel = 'Mid-Level';
-      if (levelStr.contains('high')) {
-        executionLevel = 'High-Level';
-      } else if (levelStr.contains('lower') || levelStr.contains('low')) {
-        executionLevel = 'Lower-Level';
+      TaskStatus defaultStatus = TaskStatus.pending;
+      final req = requestedStatus?.toLowerCase() ?? '';
+      if (req.contains('comp') || req.contains('subm') || req.contains('clos')) {
+        defaultStatus = TaskStatus.completed;
+      } else if (req.contains('prog')) {
+        defaultStatus = TaskStatus.inProgress;
+      } else if (req.contains('over') || req.contains('arrear')) {
+        defaultStatus = TaskStatus.overdue;
       }
-
-      final String statusStr = (json['status'] ?? requestedStatus ?? 'pending').toString().toLowerCase();
-      TaskStatus status = TaskStatus.pending;
-      if (statusStr.contains('comp') || statusStr.contains('subm')) {
-        status = TaskStatus.completed;
-      } else if (statusStr.contains('prog')) {
-        status = TaskStatus.inProgress;
-      } else if (statusStr.contains('over')) {
-        status = TaskStatus.overdue;
-      }
-
-      DateTime createdDate = DateTime.now();
-      if (json['created_at'] != null) {
-        createdDate = DateTime.tryParse(json['created_at'].toString()) ?? DateTime.now();
-      }
-
-      DateTime deadline = createdDate.add(const Duration(days: 3));
-      if (json['deadline'] != null) {
-        deadline = DateTime.tryParse(json['deadline'].toString()) ?? deadline;
-      }
-
-      DateTime targetDate = createdDate.add(const Duration(days: 1));
-      if (json['target_date'] != null) {
-        targetDate = DateTime.tryParse(json['target_date'].toString()) ?? targetDate;
-      }
-
-      String assignedTo = 'Store Staff';
-      if (json['assigned_to_name'] != null && json['assigned_to_name'].toString().isNotEmpty) {
-        assignedTo = json['assigned_to_name'].toString();
-      }
-
-      return TaskItem(
-        id: 'api-task-$rawId',
-        rawId: rawId,
-        title: rawName,
-        time: '${createdDate.hour.toString().padLeft(2, '0')}:${createdDate.minute.toString().padLeft(2, '0')}',
-        priority: executionLevel == 'High-Level' ? TaskPriority.high : TaskPriority.medium,
-        status: status,
-        description: details.isNotEmpty ? details : 'Store operation task assigned via SM Hub.',
-        branch: branchName,
-        branchLocation: branchName,
-        department: deptName,
-        category: deptName,
-        createdDate: createdDate,
-        targetExecutionDate: targetDate,
-        deadline: deadline,
-        submitterName: assignedTo,
-        assignedTo: assignedTo,
-        assignedBy: 'Marcus Vance (SM)',
-        executionLevel: executionLevel,
-        branchId: json['branch'] is int ? json['branch'] : null,
-        departmentId: json['department'] is int ? json['department'] : null,
-        syncStatus: SyncStatus.synced,
-      );
+      return TaskItem.fromApiJson(json, defaultStatus: defaultStatus);
     } catch (_) {
       return null;
     }

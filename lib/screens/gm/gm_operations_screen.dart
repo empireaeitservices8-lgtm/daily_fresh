@@ -33,6 +33,7 @@ class _GmOperationsScreenState extends State<GmOperationsScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
+        widget.state.refreshGmOperationsHub();
         widget.state.refreshGmMonitoringBranches();
         widget.state.refreshGmMonitoringDepartments();
       }

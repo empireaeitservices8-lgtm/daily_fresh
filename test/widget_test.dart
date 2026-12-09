@@ -130,7 +130,7 @@ class MockTestApiService implements StaffApiService {
   Future<Map<String, dynamic>?> fetchStaffChecklist() async => null;
 
   @override
-  Future<List<Map<String, dynamic>>> fetchNotifications() async => [];
+  Future<List<Map<String, dynamic>>> fetchNotifications({String? category}) async => [];
 
   @override
   Future<bool> markNotificationAsRead(String id) async => true;
@@ -514,7 +514,7 @@ class MockGmRepository extends GmRepository {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> fetchNotifications() async => [];
+  Future<List<Map<String, dynamic>>> fetchNotifications({String? category}) async => [];
 
   @override
   Future<Map<String, dynamic>> createTask(Map<String, dynamic> taskData) async {

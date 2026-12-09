@@ -108,7 +108,7 @@ abstract class StaffApiService {
   Future<Map<String, dynamic>?> fetchStaffDisplayUpdates();
   Future<Map<String, dynamic>?> fetchStaffDailyOperations();
   Future<Map<String, dynamic>?> fetchStaffArrearsReport();
-  Future<List<Map<String, dynamic>>> fetchNotifications();
+  Future<List<Map<String, dynamic>>> fetchNotifications({String? category});
   Future<bool> markNotificationAsRead(String id);
   Future<bool> markAllNotificationsRead();
   Future<List<TaskItem>> fetchTasks({String? status, String? level});
@@ -729,8 +729,8 @@ class LiveStaffApiService implements StaffApiService {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> fetchNotifications() async {
-    final res = await _get(APIEndPoints.notifications);
+  Future<List<Map<String, dynamic>>> fetchNotifications({String? category}) async {
+    final res = await _get(APIEndPoints.notificationsFiltered(category: category));
     if (res != null && res['results'] is List) {
       lastNotifications = List<Map<String, dynamic>>.from(res['results']);
       return lastNotifications;

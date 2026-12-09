@@ -100,20 +100,44 @@ class NotificationsScreen extends StatefulWidget {
 class _NotificationsScreenState extends State<NotificationsScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  int _lastLoadedTabIndex = 0;
+  static const List<String> _tabCategories = [
+    'all',
+    'tasks',
+    'checklists',
+    'arrears',
+  ];
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
+    _tabController.addListener(_onTabChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        widget.state.loadGmNotifications();
+        _loadForTab(_tabController.index);
       }
     });
   }
 
+  void _onTabChanged() {
+    if (_tabController.index != _lastLoadedTabIndex) {
+      _lastLoadedTabIndex = _tabController.index;
+      _loadForTab(_lastLoadedTabIndex);
+    }
+  }
+
+  Future<void> _loadForTab(int index) {
+    _lastLoadedTabIndex = index;
+    final category = _tabCategories[index];
+    return widget.state.loadGmNotifications(
+      category: category == 'all' ? null : category,
+    );
+  }
+
   @override
   void dispose() {
+    _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     super.dispose();
   }
@@ -123,7 +147,20 @@ class _NotificationsScreenState extends State<NotificationsScreen>
     return ListenableBuilder(
       listenable: widget.state,
       builder: (context, _) {
-        final notifications = widget.state.gmNotifications
+        final allItems = widget.state
+            .notificationsForCategory('all')
+            .map(NotificationItem.fromApiJson)
+            .toList();
+        final taskItems = widget.state
+            .notificationsForCategory('tasks')
+            .map(NotificationItem.fromApiJson)
+            .toList();
+        final checklistItems = widget.state
+            .notificationsForCategory('checklists')
+            .map(NotificationItem.fromApiJson)
+            .toList();
+        final arrearsItems = widget.state
+            .notificationsForCategory('arrears')
             .map(NotificationItem.fromApiJson)
             .toList();
 
@@ -148,7 +185,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
               IconButton(
                 icon: const Icon(Icons.refresh_rounded, color: Colors.white, size: 22),
                 tooltip: 'Refresh Notifications',
-                onPressed: widget.state.loadGmNotifications,
+                onPressed: () => _loadForTab(_tabController.index),
               ),
               TextButton(
                 onPressed: () async {
@@ -184,32 +221,41 @@ class _NotificationsScreenState extends State<NotificationsScreen>
               ],
             ),
           ),
-          body: widget.state.isLoadingNotifications && notifications.isEmpty
-              ? const Center(child: CircularProgressIndicator())
-              : TabBarView(
-                  controller: _tabController,
-                  children: [
-                    _buildNotificationList(notifications),
-                    _buildNotificationList(
-                      notifications.where((n) => n.category == NotificationCategory.tasks).toList(),
+          body: Stack(
+            children: [
+              TabBarView(
+                controller: _tabController,
+                children: [
+                  _buildNotificationList(allItems, 'all'),
+                  _buildNotificationList(taskItems, 'tasks'),
+                  _buildNotificationList(checklistItems, 'checklists'),
+                  _buildNotificationList(arrearsItems, 'arrears'),
+                ],
+              ),
+              if (widget.state.isLoadingNotifications)
+                Container(
+                  color: AppColors.scaffoldBackground.withValues(alpha: 0.9),
+                  child: const Center(
+                    child: CircularProgressIndicator(
+                      color: AppColors.primaryGreen,
                     ),
-                    _buildNotificationList(
-                      notifications.where((n) => n.category == NotificationCategory.checklists).toList(),
-                    ),
-                    _buildNotificationList(
-                      notifications.where((n) => n.category == NotificationCategory.arrears).toList(),
-                    ),
-                  ],
+                  ),
                 ),
+            ],
+          ),
         );
       },
     );
   }
 
-  Widget _buildNotificationList(List<NotificationItem> items) {
+  Widget _buildNotificationList(List<NotificationItem> items, String category) {
+    Future<void> handleRefresh() => widget.state.loadGmNotifications(
+          category: category == 'all' ? null : category,
+        );
+
     if (items.isEmpty) {
       return RefreshIndicator(
-        onRefresh: widget.state.loadGmNotifications,
+        onRefresh: handleRefresh,
         child: ListView(
           children: [
             const SizedBox(height: 120),
@@ -235,7 +281,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
     }
 
     return RefreshIndicator(
-      onRefresh: widget.state.loadGmNotifications,
+      onRefresh: handleRefresh,
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         itemCount: items.length,

@@ -286,15 +286,20 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
     final int overdueTasks = summaryModel?.operationalTaskPipeline.overdue ??
         state.overdueTasksCount;
 
-    // Filter tasks by selected level
+    // Filter tasks by selected level and order latest-first
     final currentLevel = state.gmLevelFilter;
-    final filteredTasks = currentLevel == 'All'
-        ? state.allTasks
-        : state.allTasks.where((t) {
-            final level = t.executionLevel.toLowerCase();
-            final target = currentLevel.toLowerCase();
-            return level.contains(target.replaceAll('-level', ''));
-          }).toList();
+    final filteredTasks = (currentLevel == 'All'
+            ? List<TaskItem>.from(state.allTasks)
+            : state.allTasks.where((t) {
+                final level = t.executionLevel.toLowerCase();
+                final target = currentLevel.toLowerCase();
+                return level.contains(target.replaceAll('-level', ''));
+              }).toList())
+      ..sort((a, b) {
+        final dateCmp = b.createdDate.compareTo(a.createdDate);
+        if (dateCmp != 0) return dateCmp;
+        return (b.rawId ?? 0).compareTo(a.rawId ?? 0);
+      });
 
     return SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -656,10 +661,27 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
                 'Delegated Tasks Pipeline',
                 style: GmTypography.sectionTitle,
               ),
-              Text(
-                '${summaryModel?.delegatedTasksPipeline.total ?? filteredTasks.length} Task(s)',
-                style: GmTypography.caption
-                    .copyWith(color: GmColors.secondaryBlue),
+              GestureDetector(
+                onTap: () => state.setNavIndex(1),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'View All (${summaryModel?.delegatedTasksPipeline.total ?? filteredTasks.length})',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: GmColors.secondaryBlue,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 16,
+                      color: GmColors.secondaryBlue,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -725,7 +747,7 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
             )
           else
             ...filteredTasks
-                .take(5)
+                .take(2)
                 .map((t) => _buildCorporateTaskCard(context, t)),
 
           const SizedBox(height: 18),
@@ -964,6 +986,7 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  const SizedBox(width: 8),
                   StatusBadge(status: t.status),
                 ],
               ),
@@ -971,6 +994,8 @@ class _GmDashboardScreenState extends State<GmDashboardScreen> {
               Text(
                 '${t.branch} • ${t.department}',
                 style: GmTypography.bodyText.copyWith(fontSize: 12),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
               const SizedBox(height: 8),
               Row(

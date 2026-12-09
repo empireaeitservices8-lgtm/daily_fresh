@@ -149,7 +149,7 @@ class _MockBiometricStaffApi implements StaffApiService {
   Future<Map<String, dynamic>?> fetchStaffArrearsReport() async => null;
 
   @override
-  Future<List<Map<String, dynamic>>> fetchNotifications() async => [];
+  Future<List<Map<String, dynamic>>> fetchNotifications({String? category}) async => [];
 
   @override
   Future<List<TaskItem>> getStaffTasks({required String employeeId}) async => [];

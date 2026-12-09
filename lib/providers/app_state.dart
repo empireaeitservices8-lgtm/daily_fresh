@@ -1296,6 +1296,8 @@ class AppState extends ChangeNotifier {
   List<Map<String, dynamic>> _masterBranches = [];
   List<Map<String, dynamic>> _masterDepartments = [];
   List<Map<String, dynamic>> _gmNotifications = [];
+  final Map<String, List<Map<String, dynamic>>> _notificationsByCategory = {};
+  final Set<String> _loadingNotificationCategories = {};
   bool _isLoadingNotifications = false;
   List<GmExportJob> _gmExportJobs = [];
   Map<String, dynamic>? _gmComplianceMatrix;
@@ -1313,7 +1315,18 @@ class AppState extends ChangeNotifier {
   List<Map<String, dynamic>> get masterBranches => _masterBranches;
   List<Map<String, dynamic>> get masterDepartments => _masterDepartments;
   List<Map<String, dynamic>> get gmNotifications => _gmNotifications;
+  List<Map<String, dynamic>> notificationsForCategory(String category) {
+    final key = category.trim().toLowerCase();
+    if (key.isEmpty || key == 'all') {
+      return _notificationsByCategory['all'] ?? _gmNotifications;
+    }
+    return _notificationsByCategory[key] ?? const [];
+  }
   bool get isLoadingNotifications => _isLoadingNotifications;
+  bool isLoadingNotificationCategory(String category) {
+    final key = category.trim().toLowerCase();
+    return _loadingNotificationCategories.contains(key.isEmpty ? 'all' : key);
+  }
   List<GmExportJob> get gmExportJobs => _gmExportJobs;
   Map<String, dynamic>? get gmComplianceMatrix => _gmComplianceMatrix;
   List<Map<String, dynamic>> get gmTaskAnalytics => _gmTaskAnalytics;
@@ -1469,19 +1482,30 @@ class AppState extends ChangeNotifier {
     return users;
   }
 
-  Future<void> loadGmNotifications() async {
+  Future<void> loadGmNotifications({String? category}) async {
+    final cleanCat = category?.trim().toLowerCase();
+    final cacheKey =
+        (cleanCat == null || cleanCat.isEmpty) ? 'all' : cleanCat;
     _isLoadingNotifications = true;
+    _loadingNotificationCategories.add(cacheKey);
     notifyListeners();
     try {
+      final queryCat = cacheKey == 'all' ? null : cacheKey;
       final list = (_currentUser.isStaff && _isAuthenticated)
-          ? await apiService.fetchNotifications()
-          : await gmRepository.fetchNotifications();
-      _gmNotifications = list;
-      _unreadNotifications = list.where((n) => n['is_read'] != true).length;
+          ? await apiService.fetchNotifications(category: queryCat)
+          : await gmRepository.fetchNotifications(category: queryCat);
+      if (queryCat == null) {
+        _gmNotifications = list;
+        _notificationsByCategory['all'] = list;
+        _unreadNotifications = list.where((n) => n['is_read'] != true).length;
+      } else {
+        _notificationsByCategory[queryCat] = list;
+      }
     } catch (e) {
       AppLogger.w('⚠️ [NOTIFICATIONS] Error loading notifications: $e');
     } finally {
-      _isLoadingNotifications = false;
+      _loadingNotificationCategories.remove(cacheKey);
+      _isLoadingNotifications = _loadingNotificationCategories.isNotEmpty;
       notifyListeners();
     }
   }
@@ -1494,6 +1518,13 @@ class AppState extends ChangeNotifier {
       for (final n in _gmNotifications) {
         if (n['id']?.toString() == id.toString()) {
           n['is_read'] = true;
+        }
+      }
+      for (final catList in _notificationsByCategory.values) {
+        for (final n in catList) {
+          if (n['id']?.toString() == id.toString()) {
+            n['is_read'] = true;
+          }
         }
       }
       _unreadNotifications =
@@ -1510,6 +1541,11 @@ class AppState extends ChangeNotifier {
     _unreadNotifications = 0;
     for (final n in _gmNotifications) {
       n['is_read'] = true;
+    }
+    for (final catList in _notificationsByCategory.values) {
+      for (final n in catList) {
+        n['is_read'] = true;
+      }
     }
     notifyListeners();
     return ok;

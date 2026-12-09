@@ -1175,7 +1175,7 @@ class _SmHubScreenState extends State<SmHubScreen> with SingleTickerProviderStat
     final eodData = widget.state.smEodReportsData;
     final error = widget.state.smEodReportsError;
 
-    if (isLoading && eodData == null) {
+    if (isLoading) {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(32.0),
@@ -1687,7 +1687,7 @@ class _SmHubScreenState extends State<SmHubScreen> with SingleTickerProviderStat
     final auditData = widget.state.smAuditReviewData;
     final error = widget.state.smAuditReviewError;
 
-    if (isLoading && auditData == null) {
+    if (isLoading) {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(32.0),

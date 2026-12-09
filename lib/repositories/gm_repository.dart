@@ -81,7 +81,7 @@ abstract class IGmRepository {
   // 07. Arrears & Notifications
   Future<List<Map<String, dynamic>>> fetchArrearsItems();
   Future<bool> requestArrearsOverride({required dynamic arrearsId, required String reason});
-  Future<List<Map<String, dynamic>>> fetchNotifications();
+  Future<List<Map<String, dynamic>>> fetchNotifications({String? category});
   Future<bool> markNotificationRead(dynamic notificationId);
   Future<bool> markAllNotificationsRead();
 
@@ -933,9 +933,11 @@ class GmRepository implements IGmRepository {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> fetchNotifications() async {
+  Future<List<Map<String, dynamic>>> fetchNotifications({String? category}) async {
     try {
-      final res = await _client.get(APIEndPoints.notifications);
+      final res = await _client.get(
+        APIEndPoints.notificationsFiltered(category: category),
+      );
       if (_isSuccessStatus(res.statusCode)) return _extractMapList(res.data);
     } catch (e) {
       AppLogger.w('⚠️ [GM REPOSITORY] fetchNotifications error: $e');

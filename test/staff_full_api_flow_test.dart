@@ -233,8 +233,8 @@ class _MockStaffFullFlowApi implements StaffApiService {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> fetchNotifications() async {
-    calledOps.add('fetchNotifications');
+  Future<List<Map<String, dynamic>>> fetchNotifications({String? category}) async {
+    calledOps.add('fetchNotifications:${category ?? 'all'}');
     return [
       {'id': 501, 'title': 'Task Forwarded', 'is_read': false},
     ];

@@ -58,6 +58,14 @@ class APIEndPoints {
 
   //notifications
   static const String notifications = "/notifications/";
+  static String notificationsFiltered({String? category}) {
+    if (category != null &&
+        category.trim().isNotEmpty &&
+        category.trim().toLowerCase() != 'all') {
+      return "/notifications/?category=${Uri.encodeQueryComponent(category.trim().toLowerCase())}";
+    }
+    return notifications;
+  }
   static String markNotificationRead(dynamic id) => "/notifications/$id/mark_read/";
   static const String markAllNotificationsRead = "/notifications/mark_all_read/";
 
